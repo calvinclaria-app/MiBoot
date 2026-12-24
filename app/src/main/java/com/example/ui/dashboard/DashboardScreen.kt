@@ -21,8 +21,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.HealthAndSafety
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Refresh
@@ -104,23 +106,14 @@ fun DashboardScreen(
 ) {
     val categories = listOf(
         MenuCategoryItem(
-            route = MiGoatRoute.MiFlash,
-            title = stringResource(R.string.cat_miflash),
-            subtitle = "Sağlık, ROM, 10 güvenlik kapısı ve plan",
-            icon = Icons.Default.FlashOn,
+            route = MiGoatRoute.Dashboard,
+            title = stringResource(R.string.cat_dashboard),
+            subtitle = "Canlı USB durumu ve hızlı tarama",
+            icon = Icons.Default.Dashboard,
             accent = CrimsonBright,
             accentBg = CrimsonContainer,
-            badge = "Ana Panel",
-            testTag = "cat_miflash"
-        ),
-        MenuCategoryItem(
-            route = MiGoatRoute.RomHealth,
-            title = stringResource(R.string.cat_rom_health),
-            subtitle = "TGZ / klasör tarama ve SHA-256",
-            icon = Icons.Default.Memory,
-            accent = StatusGreen,
-            accentBg = StatusGreenBg,
-            testTag = "cat_rom_health"
+            badge = "Aktif",
+            testTag = "cat_dashboard"
         ),
         MenuCategoryItem(
             route = MiGoatRoute.Root,
@@ -133,6 +126,16 @@ fun DashboardScreen(
             testTag = "cat_root"
         ),
         MenuCategoryItem(
+            route = MiGoatRoute.MiFlash,
+            title = stringResource(R.string.cat_miflash),
+            subtitle = "Sağlık, ROM, 10 güvenlik kapısı ve plan",
+            icon = Icons.Default.FlashOn,
+            accent = CrimsonBright,
+            accentBg = CrimsonContainer,
+            badge = "Plan",
+            testTag = "cat_miflash"
+        ),
+        MenuCategoryItem(
             route = MiGoatRoute.AppHealth,
             title = stringResource(R.string.cat_app_health),
             subtitle = "OTG, USB izni, pil ve depolama",
@@ -142,9 +145,18 @@ fun DashboardScreen(
             testTag = "cat_app_health"
         ),
         MenuCategoryItem(
+            route = MiGoatRoute.RomHealth,
+            title = stringResource(R.string.cat_rom_health),
+            subtitle = "TGZ / klasör tarama ve SHA-256",
+            icon = Icons.Default.Memory,
+            accent = StatusGreen,
+            accentBg = StatusGreenBg,
+            testTag = "cat_rom_health"
+        ),
+        MenuCategoryItem(
             route = MiGoatRoute.Problems,
             title = stringResource(R.string.cat_problems),
-            subtitle = "Wofmixim.c10 ve log tanılama",
+            subtitle = "WOFMIXM.C10 ve log tanılama",
             icon = Icons.Default.BugReport,
             accent = StatusAmber,
             accentBg = StatusAmberBg,
@@ -162,16 +174,25 @@ fun DashboardScreen(
         MenuCategoryItem(
             route = MiGoatRoute.Console,
             title = stringResource(R.string.cat_console),
-            subtitle = "İzinli Fastboot komutları ve geçmiş",
+            subtitle = "İzinli Fastboot komutları",
             icon = Icons.Default.Terminal,
             accent = CrimsonBright,
             accentBg = CrimsonContainer,
             testTag = "cat_console"
         ),
         MenuCategoryItem(
+            route = MiGoatRoute.History,
+            title = stringResource(R.string.cat_history),
+            subtitle = "Filtrelenebilir oturum günlükleri",
+            icon = Icons.Default.History,
+            accent = StatusSlate,
+            accentBg = StatusSlateBg,
+            testTag = "cat_history"
+        ),
+        MenuCategoryItem(
             route = MiGoatRoute.Settings,
             title = stringResource(R.string.cat_settings),
-            subtitle = "Resmî kaynaklar, günlük ve lisanslar",
+            subtitle = "Açık kaynak depo, sürüm ve lisans",
             icon = Icons.Default.Settings,
             accent = TextSecondary,
             accentBg = CardElevated,
@@ -228,11 +249,43 @@ fun DashboardScreen(
                         ) {
                             Icon(Icons.Default.Usb, contentDescription = null, tint = StatusAmber, modifier = Modifier.size(18.dp))
                             Text(
-                                text = "Durum: Fiziksel cihazda test edilmedi • Gerçek UsbManager aktif, simülasyon yok.",
+                                text = "Durum: Donanımda doğrulanmadı • Gerçek UsbManager aktif, simülasyon yok.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = StatusAmber
                             )
                         }
+                    }
+
+                    // Reference target profile note (explicitly unverified)
+                    ServiceCard(containerColor = CardElevated) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Başlangıç Hedef Profili",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = TextPrimary
+                            )
+                            StatusPill(
+                                label = "Doğrulanmadı",
+                                color = StatusAmber,
+                                backgroundColor = StatusAmberBg
+                            )
+                        }
+                        KeyValueRow("Model", uiState.referenceProfile.marketingName)
+                        KeyValueRow(
+                            "Codename / Bölge",
+                            "${uiState.referenceProfile.reportedCodename} • ${uiState.referenceProfile.regionFamily}/${uiState.referenceProfile.reportedRegionCode}",
+                            monospaceValue = true
+                        )
+                        KeyValueRow(
+                            "Bildirilen Yazılım",
+                            "${uiState.referenceProfile.reportedSoftwareExample} (Android ${uiState.referenceProfile.reportedAndroidVersion})",
+                            monospaceValue = true
+                        )
+                        KeyValueRow("Root Durumu", "Root yok (normal durum)")
                     }
 
                     // Target device live USB card
@@ -388,7 +441,7 @@ fun DashboardScreen(
                     // Last operation shortcut
                     ServiceCard(
                         containerColor = CardElevated,
-                        onClick = { onNavigate(MiGoatRoute.Settings) }
+                        onClick = { onNavigate(MiGoatRoute.History) }
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -396,7 +449,7 @@ fun DashboardScreen(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Son İşlem & Günlük", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
+                                Text("Son İşlem & İşlem Geçmişi", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
                                 Text(
                                     text = lastOperation,
                                     style = MaterialTheme.typography.bodySmall,
@@ -410,7 +463,7 @@ fun DashboardScreen(
 
                     SectionHeader(
                         title = "Servis Kategorileri",
-                        subtitle = "8 modül • Önce teşhis, sonra onay, en son flash"
+                        subtitle = "10 modül • Önce teşhis, sonra onay, en son flash"
                     )
 
                     categories.chunked(2).forEach { pair ->

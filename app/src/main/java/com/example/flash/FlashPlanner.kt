@@ -30,14 +30,14 @@ object FlashPlanner {
 
         val failedGates = gates.filter { it.status == CheckStatus.FAIL || (it.blocking && it.status == CheckStatus.WARNING) }
         val blockReason = when {
-            option.locksBootloader -> "Clean All & Lock V1.0'da devre dışıdır. Stok bölge ve bölüm eşleşmesi doğrulanmadan kilitleme yapılmaz."
+            option.locksBootloader -> "Clean All & Lock V1.0'da varsayılan olarak devre dışıdır (C10/yamalı sistem, doğrulanmamış profil, bölge uyuşmazlığı veya UNKNOWN bootloader durumunda kilit açılmaz)."
             failedGates.isNotEmpty() -> "Güvenlik kapısı geçilmedi (#${failedGates.first().index}: ${failedGates.first().title})."
             else -> null
         }
 
         val risks = buildList {
             if (option.wipesUserData) add("Tüm kullanıcı verileri, uygulamalar ve fotoğraflar kalıcı olarak silinir.")
-            if (option.locksBootloader) add("Yanlış bölge veya yamalı bölümde bootloader kilitleme cihazı açılmaz hâle getirebilir.")
+            if (option.locksBootloader) add("Yanlış bölge, C10 veya yamalı bölümde bootloader kilitleme cihazı açılmaz hâle getirebilir.")
             if (targetDevice.antiRollbackVersion == "UNKNOWN") add("Anti-rollback bilgisi okunamadı (UNKNOWN); eski ROM yazmak kritik risk taşır.")
             add("V1.0 tam ROM flash motoru henüz fiziksel Xiaomi donanımında doğrulanmamıştır.")
         }

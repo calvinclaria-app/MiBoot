@@ -19,12 +19,19 @@
     <string name="cd_otg_diagram">USB-C OTG ile host ve hedef telefon bağlantı şeması</string>
     <string name="cd_navigate_back">Geri dön</string>
     <string name="cd_refresh_usb">USB cihazlarını yeniden tara</string>
-    <string name="cat_root">Root</string>
+    <string name="cat_dashboard">Ana Panel / Cihaz Durumu</string>
+    <string name="cat_root">Root Araçları</string>
     <string name="cat_miflash">Mi Flash Tool</string>
     <string name="cat_app_health">Uygulama Sağlığı</string>
     <string name="cat_rom_health">ROM Sağlığı</string>
-    <string name="cat_problems">Sorunlar / Tanılama</string>
-    <string name="cat_bootloader">Bootloader</string>
+    <string name="cat_problems">Sorunlar / C10 Tanılama</string>
+    <string name="cat_bootloader">Bootloader Rehberi</string>
     <string name="cat_console">Fastboot Komut Merkezi</string>
-    <string name="cat_settings">Yardım ve Ayarlar</string>
+    <string name="cat_history">İşlem Geçmişi</string>
+    <string name="cat_settings">Ayarlar / Hakkında</string>
+    <string name="settings_open_source_title">Açık Kaynak Kod</string>
+    <string name="settings_open_source_open">Tarayıcıda Aç</string>
+    <string name="settings_open_source_copy">Bağlantıyı Kopyala</string>
+    <string name="settings_open_source_copied">Depo bağlantısı panoya kopyalandı.</string>
+    <string name="settings_open_source_error">Tarayıcı açılamadı. İnternet bağlantısını veya varsayılan tarayıcıyı kontrol edin.</string>
 </resources>

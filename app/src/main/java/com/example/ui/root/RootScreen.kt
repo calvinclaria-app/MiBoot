@@ -101,9 +101,16 @@ fun RootScreen(
                     SectionHeader(title = "Hedef Cihaz Özeti")
                     ServiceCard {
                         KeyValueRow("Product / Codename", uiState.targetDevice.product, monospaceValue = true)
+                        KeyValueRow("Referans Profil", "${uiState.referenceProfile.marketingName} (${uiState.referenceProfile.reportedCodename})")
+                        KeyValueRow("Mevcut Root Durumu", uiState.referenceProfile.reportedRootStatus)
                         KeyValueRow("Aktif Slot", uiState.targetDevice.currentSlot, monospaceValue = true)
                         KeyValueRow("Bootloader Unlocked", uiState.targetDevice.unlocked, monospaceValue = true)
                         KeyValueRow("Taranan ROM", uiState.romManifest?.sourceLabel ?: "Seçilmedi")
+                        Text(
+                            text = "Not: Root bulunmaması ve Magisk/APatch kurulu olmaması bir hata değildir.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextMuted
+                        )
                     }
 
                     SectionHeader(title = "Boot / init_boot İmaj İnceleme")

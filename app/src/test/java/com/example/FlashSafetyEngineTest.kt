@@ -82,4 +82,31 @@ class FlashSafetyEngineTest {
         val plan = FlashPlanner.buildPlan(FlashOption.CLEAN_ALL, device, sampleManifest(), gates)
         assertTrue(plan.isAllowedToExecute)
     }
+
+    @Test
+    fun blocksCleanAllLockOnC10OrUnverifiedProfileEvenWhenProductMatches() {
+        val device = TargetDeviceInfo(
+            product = "obsidian",
+            unlocked = "yes",
+            antiRollbackVersion = "1",
+            protocolMode = ProtocolMode.FASTBOOT_BOOTLOADER
+        )
+        val gates = FlashSafetyEngine.evaluateGates(
+            hasUsbPermission = true,
+            targetDevice = device,
+            manifest = sampleManifest(codename = "obsidian", region = "Global (WOFMIXM)"),
+            selectedOption = FlashOption.CLEAN_ALL_AND_LOCK,
+            batteryPercent = 90,
+            freeStorageBytes = 10L * 1024 * 1024 * 1024,
+            userConfirmedDataWipe = true,
+            finalUserApproved = true,
+            hasVerifiedDeviceProfile = false,
+            softwareBuildHint = "3.0.305.0.WOFMIXM.C10"
+        )
+        assertEquals(CheckStatus.FAIL, gates[5].status) // Gate 6: unverified profile
+        assertEquals(CheckStatus.FAIL, gates[8].status) // Gate 9: lock blocked
+        assertTrue(gates[8].detail.contains("C10"))
+        val plan = FlashPlanner.buildPlan(FlashOption.CLEAN_ALL_AND_LOCK, device, sampleManifest("obsidian", "Global (WOFMIXM)"), gates)
+        assertFalse(plan.isAllowedToExecute)
+    }
 }

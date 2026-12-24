@@ -33,14 +33,14 @@ class FastbootProtocol(private val transport: FastbootTransport) {
 
         return try {
             val bytes = command.toByteArray(StandardCharsets.UTF_8)
-            val written = transport.write(bytes, timeoutMs = timeoutMs)
-            if (written != bytes.size) {
+            val writeError = writeFully(bytes, timeoutMs)
+            if (writeError != null) {
                 return FastbootCommandResult(
                     command = command,
                     succeeded = false,
                     payload = "",
                     infoLines = emptyList(),
-                    errorMessage = "Kısmi USB yazma gerçekleşti ($written/${bytes.size} bayt)."
+                    errorMessage = writeError
                 )
             }
             readResponseLoop(command, timeoutMs)
@@ -81,10 +81,12 @@ class FastbootProtocol(private val transport: FastbootTransport) {
         val mode = when {
             isUserspace.equals("yes", ignoreCase = true) || isUserspace.equals("true", ignoreCase = true) ->
                 ProtocolMode.FASTBOOTD
+            isUserspace.equals("no", ignoreCase = true) || isUserspace.equals("false", ignoreCase = true) ->
+                ProtocolMode.FASTBOOT_BOOTLOADER
             product != "UNKNOWN" || bootloaderVer != "UNKNOWN" ->
                 ProtocolMode.FASTBOOT_BOOTLOADER
             else ->
-                ProtocolMode.FASTBOOT_BOOTLOADER
+                ProtocolMode.UNKNOWN_USB
         }
 
         return TargetDeviceInfo(
@@ -133,10 +135,16 @@ class FastbootProtocol(private val transport: FastbootTransport) {
         val cmd = "download:%08x".format(totalBytes)
         return try {
             val cmdBytes = cmd.toByteArray(StandardCharsets.UTF_8)
-            transport.write(cmdBytes)
+            val cmdWriteErr = writeFully(cmdBytes, FastbootTransport.DEFAULT_TIMEOUT_MS)
+            if (cmdWriteErr != null) {
+                return FastbootCommandResult(cmd, false, "", emptyList(), cmdWriteErr)
+            }
 
             val buf = ByteArray(256)
             val readLen = transport.read(buf)
+            if (readLen <= 0) {
+                return FastbootCommandResult(cmd, false, "", emptyList(), "Cihaz download komutu için boş yanıt döndürdü.")
+            }
             val packet = FastbootResponseParser.parsePacket(buf, readLen)
             if (packet !is FastbootPacket.Data) {
                 return when (packet) {
@@ -182,6 +190,18 @@ class FastbootProtocol(private val transport: FastbootTransport) {
         } catch (e: FastbootTransportException) {
             FastbootCommandResult(cmd, false, "", emptyList(), e.message ?: "Download sırasında USB bağlantısı koptu.")
         }
+    }
+
+    private fun writeFully(data: ByteArray, timeoutMs: Int): String? {
+        var offset = 0
+        while (offset < data.size) {
+            val w = transport.write(data, offset, data.size - offset, timeoutMs)
+            if (w <= 0) {
+                return "USB yazma sıfır bayt döndürdü ($offset/${data.size} bayt gönderildi)."
+            }
+            offset += w
+        }
+        return null
     }
 
     private fun readResponseLoop(command: String, timeoutMs: Int): FastbootCommandResult {

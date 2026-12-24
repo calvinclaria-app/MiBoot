@@ -58,6 +58,10 @@ class UsbBulkTransport(
     override fun write(data: ByteArray, offset: Int, length: Int, timeoutMs: Int): Int {
         val conn = connection ?: throw FastbootTransportException("USB bağlantısı kapalı.", isDisconnected = true)
         val outEp = endpointOut ?: throw FastbootTransportException("Bulk OUT endpoint bulunamadı.")
+        if (offset < 0 || length < 0 || offset + length > data.size) {
+            throw FastbootTransportException("Geçersiz USB yazma aralığı (offset=$offset, length=$length, size=${data.size}).")
+        }
+        if (length == 0) return 0
 
         val chunk = if (offset == 0 && length == data.size) data else data.copyOfRange(offset, offset + length)
         val transferred = conn.bulkTransfer(outEp, chunk, chunk.size, timeoutMs)

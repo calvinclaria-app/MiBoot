@@ -141,4 +141,72 @@ class FastbootProtocolTest {
         val blockedErase = FastbootCommandPolicy.evaluate("erase userdata")
         assertTrue(blockedErase is CommandPolicyDecision.Blocked)
     }
+
+    @Test
+    fun sendCommandLoopsOnPartialWritesAndReportsDisconnect() {
+        val partialTransport = object : FastbootTransport {
+            val captured = StringBuilder()
+            override var isOpen: Boolean = true
+            override val description: String = "PARTIAL_WRITE_FAKE"
+            override fun write(data: ByteArray, offset: Int, length: Int, timeoutMs: Int): Int {
+                val chunk = minOf(length, 3)
+                captured.append(String(data, offset, chunk, StandardCharsets.UTF_8))
+                return chunk
+            }
+            override fun read(buffer: ByteArray, timeoutMs: Int): Int {
+                val reply = "OKAYobsidian".toByteArray()
+                System.arraycopy(reply, 0, buffer, 0, reply.size)
+                return reply.size
+            }
+            override fun close() { isOpen = false }
+        }
+        val res = FastbootProtocol(partialTransport).sendCommand("getvar:product")
+        assertTrue(res.succeeded)
+        assertEquals("obsidian", res.payload)
+        assertEquals("getvar:product", partialTransport.captured.toString())
+
+        val disconnected = FakeFastbootTransport(ArrayDeque(), failOnWrite = true)
+        val failRes = FastbootProtocol(disconnected).sendCommand("getvar:product")
+        assertFalse(failRes.succeeded)
+    }
+
+    @Test
+    fun sendCommandFailsOnZeroByteReadAndEmptyQueryIsUnknownUsb() {
+        val zeroReadTransport = object : FastbootTransport {
+            override var isOpen: Boolean = true
+            override val description: String = "ZERO_READ_FAKE"
+            override fun write(data: ByteArray, offset: Int, length: Int, timeoutMs: Int): Int = length
+            override fun read(buffer: ByteArray, timeoutMs: Int): Int = 0
+            override fun close() { isOpen = false }
+        }
+        val res = FastbootProtocol(zeroReadTransport).sendCommand("getvar:product")
+        assertFalse(res.succeeded)
+
+        val allFail = FakeFastbootTransport(
+            ArrayDeque(List(8) { "FAILunsupported".toByteArray() })
+        )
+        val info = FastbootProtocol(allFail).queryTargetDeviceInfo("USB_UNKNOWN")
+        assertEquals(com.example.core.model.ProtocolMode.UNKNOWN_USB, info.protocolMode)
+    }
+
+    @Test
+    fun queryTargetDeviceInfoDetectsFastbootd() {
+        val fastbootdTransport = FakeFastbootTransport(
+            ArrayDeque(
+                listOf(
+                    "OKAYobsidian".toByteArray(),    // product
+                    "OKAYyes".toByteArray(),         // unlocked
+                    "OKAYa".toByteArray(),           // current-slot
+                    "OKAY0x10000000".toByteArray(),  // max-download-size
+                    "OKAY1.0".toByteArray(),         // version-bootloader
+                    "OKAY1.0".toByteArray(),         // version-baseband
+                    "OKAYyes".toByteArray(),         // is-userspace
+                    "OKAY1".toByteArray()            // anti
+                )
+            )
+        )
+        val info = FastbootProtocol(fastbootdTransport).queryTargetDeviceInfo("USB_TEST")
+        assertEquals(com.example.core.model.ProtocolMode.FASTBOOTD, info.protocolMode)
+        assertEquals("obsidian", info.product)
+    }
 }

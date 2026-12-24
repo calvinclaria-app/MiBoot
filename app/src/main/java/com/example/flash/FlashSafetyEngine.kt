@@ -23,7 +23,8 @@ object FlashSafetyEngine {
         freeStorageBytes: Long,
         userConfirmedDataWipe: Boolean,
         finalUserApproved: Boolean,
-        hasVerifiedDeviceProfile: Boolean = false
+        hasVerifiedDeviceProfile: Boolean = false,
+        softwareBuildHint: String? = null
     ): List<SafetyGate> {
         val isFastbootReady = hasUsbPermission &&
             (targetDevice.protocolMode == ProtocolMode.FASTBOOT_BOOTLOADER ||
@@ -59,7 +60,20 @@ object FlashSafetyEngine {
         val powerAndStorageOk = (batteryPercent >= 40) &&
             (freeStorageBytes >= 5L * 1024L * 1024L * 1024L)
 
+        val bootloaderKnown = targetDevice.unlocked.isNotBlank() && targetDevice.unlocked != "UNKNOWN"
+        val isC10OrPatchedHint = softwareBuildHint?.contains("c10", ignoreCase = true) == true ||
+            manifest?.sourceLabel?.contains("c10", ignoreCase = true) == true ||
+            manifest?.sourceLabel?.contains("patch", ignoreCase = true) == true
+
         val lockAllowed = !selectedOption.locksBootloader
+
+        val lockBlockDetail = when {
+            isC10OrPatchedHint -> "Clean All & Lock kapalı: C10/yamalı veya özel imaj ihtimali varken bootloader kilitleme engellenir."
+            !hasVerifiedDeviceProfile -> "Clean All & Lock kapalı: doğrulanmış cihaz/bölüm profili bulunmuyor."
+            !bootloaderKnown -> "Clean All & Lock kapalı: gerçek bootloader durumu (UNKNOWN) okunamadı."
+            !regionAndCodenameMatch -> "Clean All & Lock kapalı: codename/bölge eşleşmesi doğrulanmadı."
+            else -> "Clean All & Lock V1.0'da varsayılan olarak devre dışıdır."
+        }
 
         return listOf(
             SafetyGate(
@@ -76,7 +90,7 @@ object FlashSafetyEngine {
                 index = 2,
                 title = "Hedef product / codename okuma",
                 status = if (productRead) CheckStatus.PASS else CheckStatus.FAIL,
-                detail = if (productRead) "Okunan product: ${targetDevice.product}" else "Cihaz codename henüz okunamadı (UNKNOWN)."
+                detail = if (productRead) "Okunan product: ${targetDevice.product}" else "Cihaz codename henüz Fastboot'tan okunamadı (UNKNOWN). Referans profil yeterli değildir."
             ),
             SafetyGate(
                 index = 3,
@@ -95,7 +109,7 @@ object FlashSafetyEngine {
                 detail = if (archiveHealthy) {
                     "images/ klasörü ve güvenli ayrıştırılan betikler hazır."
                 } else {
-                    "Arşiv eksik, okunamıyor veya tanınmayan betik komutu içeriyor."
+                    "Arşiv eksik, okunamıyor, güvenlik kontrolüne takıldı veya tanınmayan betik komutu içeriyor."
                 }
             ),
             SafetyGate(
@@ -107,7 +121,7 @@ object FlashSafetyEngine {
                     else -> CheckStatus.FAIL
                 },
                 detail = when {
-                    hashesReady -> "Tüm imajların SHA-256 değeri ve manifest mevcut."
+                    hashesReady -> "Tüm imajların SHA-256 değeri ve manifest mevcut (tek başına resmîlik kanıtı değildir)."
                     manifest != null && manifest.images.any { it.sha256 != null } ->
                         "Bazı büyük imajların veya resmî SHA-256 manifestinin kontrolü eksik."
                     else -> "SHA-256 hesapları henüz tamamlanmadı."
@@ -120,7 +134,7 @@ object FlashSafetyEngine {
                 detail = if (hasVerifiedDeviceProfile) {
                     "Cihaz profili doğrulandı."
                 } else {
-                    "V1.0'da fiziksel cihazda doğrulanmış profil bulunmuyor (Tam ROM flash kapalı)."
+                    "Donanımda doğrulanmış cihaz/partition profili yok (obsidian yalnızca referans profilidir; tam ROM flash kapalı)."
                 }
             ),
             SafetyGate(
@@ -139,7 +153,7 @@ object FlashSafetyEngine {
                 title = "Veri silme bilgilendirmesi",
                 status = if (!selectedOption.wipesUserData || userConfirmedDataWipe) CheckStatus.PASS else CheckStatus.FAIL,
                 detail = if (!lockAllowed) {
-                    "Clean All & Lock V1.0'da varsayılan olarak kilitlidir."
+                    lockBlockDetail
                 } else if (selectedOption.wipesUserData) {
                     if (userConfirmedDataWipe) "Kullanıcı veri silme uyarısını onayladı." else "Clean All veri silme onayı bekleniyor."
                 } else {
@@ -151,7 +165,7 @@ object FlashSafetyEngine {
                 title = "Son kullanıcı onayı",
                 status = if (finalUserApproved && lockAllowed) CheckStatus.PASS else CheckStatus.FAIL,
                 detail = when {
-                    !lockAllowed -> "Bootloader kilitleme seçeneği V1.0'da devre dışıdır."
+                    !lockAllowed -> lockBlockDetail
                     finalUserApproved -> "İşlem planı kullanıcı tarafından onaylandı."
                     else -> "Son onay kutusu işaretlenmedi."
                 }

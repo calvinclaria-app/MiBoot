@@ -72,8 +72,8 @@ fun ProblemsScreen(
         containerColor = GraphiteBg,
         topBar = {
             MiGoatTopBar(
-                title = "Sorunlar / Tanılama",
-                subtitle = "Salt-okunur Metin ve Log Analizi",
+                title = "Sorunlar / C10 Tanılama",
+                subtitle = "Salt-okunur WOFMIXM.C10 ve Log Analizi",
                 onBack = onBack
             )
         }
@@ -87,6 +87,24 @@ fun ProblemsScreen(
         ) {
             item {
                 AdaptiveContentContainer {
+                    ServiceCard(borderColor = StatusAmber.copy(alpha = 0.35f)) {
+                        Text(
+                            text = "Başlangıç Profili: ${uiState.referenceProfile.marketingName} (${uiState.referenceProfile.reportedCodename})",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = TextPrimary
+                        )
+                        Text(
+                            text = "Yazılım örneği: ${uiState.referenceProfile.reportedSoftwareExample} • Android ${uiState.referenceProfile.reportedAndroidVersion} • Root yok (normal durum) • Doğrulanmadı",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = StatusAmber
+                        )
+                        Text(
+                            text = "C10 ibaresi tek başına bozuk ROM veya zararlı mod kanıtı değildir. Önce veri silmeyen teşhis adımlarını uygulayın.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary
+                        )
+                    }
+
                     ServiceCard {
                         Text("Bilinmeyen ibare veya hata satırı girin", style = MaterialTheme.typography.titleSmall, color = TextPrimary)
                         OutlinedTextField(
@@ -96,7 +114,7 @@ fun ProblemsScreen(
                                 .fillMaxWidth()
                                 .testTag("problems_input_field"),
                             label = { Text("Dosya adı, paket veya log satırı") },
-                            placeholder = { Text("Örn: Wofmixim.c10") },
+                            placeholder = { Text("Örn: 3.0.305.0.WOFMIXM.C10") },
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedBorderColor = CrimsonAccent,
                                 unfocusedBorderColor = CardBorder,

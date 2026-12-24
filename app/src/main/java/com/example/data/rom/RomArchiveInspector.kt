@@ -2,6 +2,8 @@ package com.example.data.rom
 
 import android.content.Context
 import android.net.Uri
+import android.os.Environment
+import android.os.StatFs
 import android.provider.OpenableColumns
 import androidx.documentfile.provider.DocumentFile
 import com.example.core.model.CheckStatus
@@ -72,6 +74,14 @@ class RomArchiveInspector(private val context: Context) {
         val errors = mutableListOf<StructuredError>()
         val warnings = mutableListOf<String>()
 
+        val archiveSizeBytes = queryFileSize(uri)
+        val freeBytes = queryAvailableStorageBytes()
+        if (freeBytes in 0 until LOW_STORAGE_THRESHOLD_BYTES) {
+            warnings.add(
+                "Depolama boş alanı düşük (${formatBytes(freeBytes)}). Büyük ROM arşivlerini çıkarmadan veya doğrulamadan önce yer açın."
+            )
+        }
+
         try {
             val rawStream = context.contentResolver.openInputStream(uri)
                 ?: throw IllegalStateException("SAF akışı açılamadı.")
@@ -86,8 +96,63 @@ class RomArchiveInspector(private val context: Context) {
 
                 tarStream.use { tar ->
                     var entry = tar.nextEntry
+                    var entryCount = 0
+                    var totalDeclaredBytes = 0L
                     while (entry != null) {
-                        val normPath = entry.name.replace("\\", "/").removePrefix("./")
+                        entryCount++
+                        if (entryCount > MAX_ARCHIVE_ENTRIES) {
+                            errors.add(
+                                StructuredError(
+                                    code = "ARCHIVE_BOMB_ENTRY_LIMIT",
+                                    whatHappened = "Arşiv izin verilen maksimum dosya sayısını ($MAX_ARCHIVE_ENTRIES) aştı.",
+                                    possibleCause = "Bozuk veya aşırı büyütülmüş (archive bomb) bir arşiv seçilmiş olabilir.",
+                                    safeNextStep = "Arşiv taraması durduruldu. Yalnızca resmî Xiaomi Fastboot ROM arşivini kullanın."
+                                )
+                            )
+                            break
+                        }
+
+                        if (entry.isSymbolicLink || entry.isLink) {
+                            errors.add(
+                                StructuredError(
+                                    code = "ARCHIVE_SYMLINK_BLOCKED",
+                                    whatHappened = "Arşiv içinde sembolik/sert bağlantı (symlink/link) tespit edildi: ${entry.name}",
+                                    possibleCause = "Güvenli olmayan veya değiştirilmiş bir arşiv paketlenmiş olabilir.",
+                                    safeNextStep = "Arşiv içeriği güvenilmez kabul edildi; bu paketi kullanmayın."
+                                )
+                            )
+                            entry = tar.nextEntry
+                            continue
+                        }
+
+                        val normPath = validateArchiveEntryPath(entry.name)
+                        if (normPath == null) {
+                            errors.add(
+                                StructuredError(
+                                    code = "ARCHIVE_PATH_TRAVERSAL",
+                                    whatHappened = "Güvensiz arşiv yolu (path traversal / mutlak yol) engellendi: ${entry.name}",
+                                    possibleCause = "Arşivde '..' veya kök dizin yolu barındıran zararlı/hatalı bir kayıt bulunuyor.",
+                                    safeNextStep = "Tarama güvenliğiniz için durduruldu. Yalnızca doğrulanmış resmî arşivi kullanın."
+                                )
+                            )
+                            break
+                        }
+
+                        if (entry.size > 0L) {
+                            totalDeclaredBytes += entry.size
+                            if (isExcessiveExpansion(archiveSizeBytes, totalDeclaredBytes)) {
+                                errors.add(
+                                    StructuredError(
+                                        code = "ARCHIVE_BOMB_RATIO",
+                                        whatHappened = "Arşiv açılma boyutu veya sıkıştırma oranı güvenli sınırı aştı (${formatBytes(totalDeclaredBytes)}).",
+                                        possibleCause = "Aşırı sıkıştırılmış (archive bomb) veya hatalı üst veriye sahip bir arşiv olabilir.",
+                                        safeNextStep = "Tarama durduruldu. Arşiv boyutunu ve kaynağını doğrulayın."
+                                    )
+                                )
+                                break
+                            }
+                        }
+
                         val fileName = normPath.substringAfterLast('/')
                         val lowerPath = normPath.lowercase()
 
@@ -330,14 +395,43 @@ class RomArchiveInspector(private val context: Context) {
         var hasUpdaterScript = false
         var hasMetadata = false
         val warnings = mutableListOf<String>()
+        val errors = mutableListOf<StructuredError>()
+        val archiveSizeBytes = queryFileSize(uri)
 
         runCatching {
             context.contentResolver.openInputStream(uri)?.use { input ->
                 ZipInputStream(BufferedInputStream(input)).use { zip ->
                     var entry = zip.nextEntry
                     var count = 0
-                    while (entry != null && count < 200) {
-                        val lower = entry.name.lowercase()
+                    var totalDeclaredBytes = 0L
+                    while (entry != null && count < MAX_ZIP_SCAN_ENTRIES) {
+                        val validPath = validateArchiveEntryPath(entry.name)
+                        if (validPath == null) {
+                            errors.add(
+                                StructuredError(
+                                    code = "ZIP_SLIP_BLOCKED",
+                                    whatHappened = "ZIP arşivinde güvensiz dosya yolu engellendi: ${entry.name}",
+                                    possibleCause = "ZIP slip / path traversal içeren zararlı veya bozuk arşiv olabilir.",
+                                    safeNextStep = "Bu ZIP paketini kullanmayın; resmî kaynaktan yeniden indirin."
+                                )
+                            )
+                            break
+                        }
+                        if (entry.size > 0L) {
+                            totalDeclaredBytes += entry.size
+                            if (isExcessiveExpansion(archiveSizeBytes, totalDeclaredBytes)) {
+                                errors.add(
+                                    StructuredError(
+                                        code = "ZIP_BOMB_RATIO",
+                                        whatHappened = "ZIP açılma boyutu veya oranı güvenli sınırı aştı (${formatBytes(totalDeclaredBytes)}).",
+                                        possibleCause = "Aşırı sıkıştırılmış veya hatalı bir ZIP paketi olabilir.",
+                                        safeNextStep = "ZIP taraması durduruldu."
+                                    )
+                                )
+                                break
+                            }
+                        }
+                        val lower = validPath.lowercase()
                         if (lower.endsWith("payload.bin")) hasPayloadBin = true
                         if (lower.contains("updater-script")) hasUpdaterScript = true
                         if (lower.contains("meta-inf/com/android/metadata")) hasMetadata = true
@@ -369,6 +463,7 @@ class RomArchiveInspector(private val context: Context) {
             scripts = emptyList(),
             androidInfoText = null,
             sha256ManifestFound = false,
+            errors = errors,
             warnings = warnings
         )
     }
@@ -381,8 +476,58 @@ class RomArchiveInspector(private val context: Context) {
         }.getOrNull()
     }
 
+    private fun queryFileSize(uri: Uri): Long {
+        return runCatching {
+            context.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { c ->
+                if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else -1L
+            } ?: -1L
+        }.getOrDefault(-1L)
+    }
+
+    private fun queryAvailableStorageBytes(): Long {
+        return runCatching {
+            val stat = StatFs(Environment.getDataDirectory().path)
+            stat.availableBytes
+        }.getOrDefault(-1L)
+    }
+
     companion object {
         const val MAX_HASH_SIZE_BYTES = 256L * 1024L * 1024L // 256 MB cap during archive preview scan
+        const val MAX_ARCHIVE_ENTRIES = 2000
+        const val MAX_ZIP_SCAN_ENTRIES = 500
+        const val MAX_TOTAL_UNCOMPRESSED_BYTES = 24L * 1024L * 1024L * 1024L // 24 GB safety ceiling
+        const val MAX_DECOMPRESSION_RATIO = 100L
+        const val LOW_STORAGE_THRESHOLD_BYTES = 512L * 1024L * 1024L // 512 MB warning threshold
+
+        /**
+         * Validates an archive entry path against ZIP slip / path traversal,
+         * absolute paths, drive letters, and null bytes.
+         * Returns the normalized safe relative path or null if rejected.
+         */
+        fun validateArchiveEntryPath(rawPath: String): String? {
+            if (rawPath.isBlank() || rawPath.contains('\u0000')) return null
+            val unified = rawPath.replace('\\', '/')
+            if (unified.startsWith("/") || Regex("^[a-zA-Z]:").containsMatchIn(unified)) return null
+            val stripped = unified.removePrefix("./").trimEnd('/')
+            if (stripped.isEmpty()) return null
+            val segments = stripped.split('/')
+            if (segments.any { it == ".." || it == "." && segments.size > 1 }) return null
+            return stripped
+        }
+
+        /**
+         * Checks total uncompressed size and decompression ratio against known archive size
+         * to guard against decompression bombs.
+         */
+        fun isExcessiveExpansion(compressedSizeBytes: Long, declaredUncompressedBytes: Long): Boolean {
+            if (declaredUncompressedBytes > MAX_TOTAL_UNCOMPRESSED_BYTES) return true
+            if (compressedSizeBytes > 0L && declaredUncompressedBytes > 64L * 1024L * 1024L) {
+                if (declaredUncompressedBytes / compressedSizeBytes > MAX_DECOMPRESSION_RATIO) {
+                    return true
+                }
+            }
+            return false
+        }
 
         fun isImageFile(lowerPath: String, lowerName: String): Boolean {
             return (lowerPath.contains("images/") || lowerName.endsWith(".img")) &&
@@ -451,6 +596,7 @@ class RomArchiveInspector(private val context: Context) {
         fun extractRegionFromName(name: String): String? {
             val upper = name.uppercase()
             return when {
+                upper.contains("WOFMIXM") -> "Global (WOFMIXM)"
                 upper.contains("TRXM") || upper.contains("_TR_") -> "TR (Türkiye)"
                 upper.contains("EUXM") || upper.contains("_EEA_") -> "EEA (Avrupa)"
                 upper.contains("MIXM") || upper.contains("_GLOBAL_") -> "Global"

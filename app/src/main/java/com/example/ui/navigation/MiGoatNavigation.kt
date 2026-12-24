@@ -1,8 +1,12 @@
 package com.example.ui.navigation
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
@@ -11,17 +15,13 @@ import com.example.ui.apphealth.AppHealthScreen
 import com.example.ui.bootloader.BootloaderScreen
 import com.example.ui.dashboard.DashboardScreen
 import com.example.ui.fastbootconsole.FastbootConsoleScreen
+import com.example.ui.history.HistoryScreen
 import com.example.ui.miflash.MiFlashScreen
 import com.example.ui.onboarding.OnboardingScreen
 import com.example.ui.problems.ProblemsScreen
 import com.example.ui.romhealth.RomHealthScreen
 import com.example.ui.root.RootScreen
 import com.example.ui.settings.SettingsScreen
-
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.ui.Modifier
 import com.example.ui.theme.GraphiteBg
 
 sealed class MiGoatRoute(val route: String) {
@@ -33,6 +33,7 @@ sealed class MiGoatRoute(val route: String) {
     data object Problems : MiGoatRoute("problems")
     data object Bootloader : MiGoatRoute("bootloader")
     data object Console : MiGoatRoute("console")
+    data object History : MiGoatRoute("history")
     data object Settings : MiGoatRoute("settings")
 }
 
@@ -74,7 +75,13 @@ fun MiGoatApp(viewModel: MiGoatViewModel) {
                 onRefreshUsb = { viewModel.refreshAll() },
                 onRequestPermission = { viewModel.requestUsbPermission(it) },
                 onQueryDevice = { viewModel.queryConnectedFastbootDevice() },
-                onNavigate = { dest -> navController.navigate(dest.route) }
+                onNavigate = { dest ->
+                    if (dest != MiGoatRoute.Dashboard) {
+                        navController.navigate(dest.route)
+                    } else {
+                        viewModel.refreshAll()
+                    }
+                }
             )
         }
         composable(MiGoatRoute.MiFlash.route) {
@@ -142,12 +149,21 @@ fun MiGoatApp(viewModel: MiGoatViewModel) {
                 onToggleFavorite = { viewModel.toggleFavoriteCommand(it) }
             )
         }
+        composable(MiGoatRoute.History.route) {
+            HistoryScreen(
+                logs = logs,
+                lastOperation = lastOperation,
+                onBack = { navController.popBackStack() },
+                onClearLogs = { viewModel.clearLogs() }
+            )
+        }
         composable(MiGoatRoute.Settings.route) {
             SettingsScreen(
                 logs = logs,
                 onBack = { navController.popBackStack() },
                 onResetOnboarding = { viewModel.resetOnboarding() },
-                onClearLogs = { viewModel.clearLogs() }
+                onClearLogs = { viewModel.clearLogs() },
+                onOpenHistory = { navController.navigate(MiGoatRoute.History.route) }
             )
         }
     }

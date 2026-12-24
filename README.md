@@ -1,31 +1,55 @@
 # MiGoat V1.0 — Android OTG Xiaomi Servis & Fastboot Yardımcı Aracı
 
-MiGoat, bilgisayar bulunmadığında USB Host / OTG destekleyen bir Android telefon üzerinden Xiaomi / Redmi / POCO cihazlarını teşhis etmek, Fastboot ROM arşivlerini güvenli biçimde analiz etmek ve yalnızca doğrulanmış işlemleri yürütmek amacıyla geliştirilmiş Kotlin + Jetpack Compose uygulamasıdır.
+MiGoat, bilgisayar bulunmadığında USB Host / OTG destekleyen bir Android telefon üzerinden Xiaomi / Redmi / POCO cihazlarını teşhis etmek, Fastboot ROM arşivlerini güvenli biçimde analiz etmek ve yalnızca doğrulanmış cihaz/ROM/bölüm kombinasyonlarında kontrollü flash planı sunmak amacıyla geliştirilmiş Kotlin + Jetpack Compose uygulamasıdır.
 
-> **Önemli Durum Notu:** V1.0 henüz fiziksel Xiaomi donanımında test edilmemiştir. Tam ROM flash ve otomatik bootloader kilitleme (`Clean All & Lock`) güvenlik nedeniyle kilitlidir.
+**Açık Kaynak Depo:** `https://github.com/calvinclaria-app/MiBoot`
 
-## Özellikler (V1.0)
-- **3 adımlık atlanabilir tanıtım** (DataStore kalıcı).
-- **Gerçek Android USB Host / OTG algılama** (`UsbManager`, Bulk IN/OUT interface sınıflandırması, `ACTION_USB_DEVICE_ATTACHED/DETACHED` alıcısı ve çalışma zamanı USB izin akışı).
-- **Fastboot protokol motoru** (`OKAY` / `FAIL` / `DATA` / `INFO` ayrıştırıcı, `getvar` sorgusu, akışlı `download` desteği — *simüle edilmiş transport ile birim testli, fiziksel cihazda test edilmedi*).
-- **ADB / Fastboot ayrımı** (ADB RSA istemcisi V1.0'da henüz desteklenmiyor olarak açıkça işaretli).
-- **ROM Sağlığı ve güvenli betik ayrıştırıcı** (Apache Commons Compress ile `.tgz/.tar.gz` akışlı okuma, SAF klasör tarama, `.bat/.sh` dosyalarını **asla çalıştırmadan** ayrıştırma, SHA-256 hesaplama).
-- **10 kapılı Flash Güvenlik Motoru** (`Clean All & Lock` devre dışı).
-- **Root İmaj İnceleyici** (SAF üzerinden `boot.img`/`init_boot.img` boyut, SHA-256 ve `ANDROID!` başlık sürümü analizi; resmî Magisk/APatch bağlantıları).
-- **Sorunlar / Tanılama** (`Wofmixim.c10` için tahminsiz tanı akışı ve SAF salt-okunur log dosyası tarayıcı).
-- **Bootloader Rehberi** (parola/kod toplamadan yalnızca resmî Xiaomi Community bağlantıları).
-- **Fastboot Komut Merkezi** (izin listesi korumalı terminal, favoriler, geçmiş).
+> **Önemli Durum Notu:** V1.0 henüz fiziksel Xiaomi donanımında test edilmemiştir (`Donanımda doğrulanmadı`). Tam ROM flash ve otomatik bootloader kilitleme (`Clean All & Lock`) güvenlik nedeniyle kilitlidir.
+> **Lisans Notu:** Depo kökünde henüz bir `LICENSE` dosyası bulunmamaktadır; uygulama kendiliğinden lisans atamaz. Lisans seçimi proje sahibi tarafından yapılmalıdır.
 
-## Derleme
+## Başlangıç Hedef Cihaz Profili (Doğrulanmamış Referans)
+- **Model:** Redmi Note 14 Pro 4G
+- **Bildirilen codename:** `obsidian`
+- **Bölge / sürüm ailesi:** Global / `WOFMIXM`
+- **Yazılım örneği:** `3.0.305.0.WOFMIXM.C10` (Android 16 — kullanıcı bildirimi)
+- **Bootloader:** açık (kullanıcı bildirimi — Fastboot `getvar:unlocked` doğrulaması gerekli)
+- **Root:** yok; Magisk/APatch kurulu değil (normal durum)
+
+Bu profil `verified=false` durumundadır; Fastboot üzerinden gerçek `getvar:product` yanıtı eşleşmeden ve resmî ROM/bölüm profili ayrıca doğrulanmadan flash açılmaz.
+
+## Özellik Durum Matrisi
+| Modül / Özellik | Durum |
+| --- | --- |
+| 1. Ana Panel / Cihaz Durumu | Uygulandı (`Donanımda doğrulanmadı`) |
+| 2. Root Araçları (salt-okunur imaj analizi) | Uygulandı & Birim testli (otomatik patch: `Henüz desteklenmiyor`) |
+| 3. Mi Flash Tool (10 kapılı güvenlik ve planlama) | Uygulandı & Birim testli (fiziksel tam ROM flash: `Donanımda doğrulanmadı`) |
+| 4. Uygulama Sağlığı (OTG, pil, depolama, izin) | Uygulandı (`Donanımda doğrulanmadı`) |
+| 5. ROM Sağlığı (`.tgz/.tar.gz/.tar`, ZIP sınıflandırma, SHA-256, traversal/bomb koruması) | Uygulandı & Birim testli |
+| 6. Sorunlar / C10 Tanılama (`3.0.305.0.WOFMIXM.C10`, salt-okunur log) | Uygulandı & Birim testli |
+| 7. Bootloader Rehberi (resmî Xiaomi bağlantıları) | Uygulandı |
+| 8. Fastboot Komut Merkezi (izin listesi + kısmi yazma / kopma koruması) | Uygulandı & Birim testli (`Donanımda doğrulanmadı`) |
+| 9. İşlem Geçmişi (filtrelenebilir oturum günlükleri) | Uygulandı |
+| 10. Ayarlar / Hakkında (Açık Kaynak Kod bağlantısı + panoya kopyalama) | Uygulandı & Birim testli |
+| ADB RSA istemcisi | `Henüz desteklenmiyor` |
+| `Clean All & Lock` | Güvenlik nedeniyle devre dışı |
+
+## Sürücü & Bağımlılık Mimarisi
+- Android OTG için Windows `.sys` Fastboot sürücüsü veya `.exe` ikilisi **kullanılmaz** ve APK içine gömülmez.
+- İletişim, yerleşik Android USB Host API (`android.hardware.usb.*`) ve Kotlin tabanlı `UsbHostManager`, `UsbPermissionHandler`, `UsbBulkTransport`, `FastbootProtocol` katmanlarıyla **tamamen çevrimdışı** çalışır.
+- Çalışma zamanında internetten sürücü veya eklenti indirilmez.
+- Üçüncü taraf Gradle bağımlılıklarının sürümleri ve lisansları `THIRD_PARTY_NOTICES.md` içinde listelenmiştir.
+
+## Derleme ve Test
 ```bash
-./gradlew :app:assembleDebug
-./gradlew :app:testDebugUnitTest
+./gradlew --no-daemon testDebugUnitTest
+./gradlew --no-daemon assembleDebug
 ```
+CI yapılandırması `.github/workflows/android-ci.yml` dosyasındadır (JDK 17, Gradle Wrapper `9.3.1`, Debug APK ve test raporları artifact olarak yüklenir). Release imzası için keystore/parola repoya yazılmaz; yalnızca GitHub Actions Secrets ile yapılandırılmalıdır.
 
 ## Fiziksel OTG Test Adımları
-1. APK'yı USB Host / OTG destekli bir host telefona kurun.
+1. Debug APK'yı USB Host / OTG destekli bir host telefona kurun.
 2. Hedef Xiaomi/Redmi/POCO cihazı Fastboot moduna alın (Güç + Ses Kısma).
 3. Veri aktarımını destekleyen bir USB-C OTG kablosu/adaptörü ile iki telefonu bağlayın.
 4. Ana ekrandaki **Tara** ve ardından **USB İzni İste** düğmesini kullanın.
-5. **Fastboot Sorgula** ile `product`, `unlocked`, `current-slot`, `max-download-size` ve `anti` yanıtlarını doğrulayın.
+5. **Fastboot Sorgula** ile `product`, `unlocked`, `current-slot`, `max-download-size`, `version-bootloader`, `is-userspace` ve `anti` yanıtlarını doğrulayın.
 6. Herhangi bir bölüm yazma denemesinden önce `FLASH_SAFETY_POLICY.md` ve `TEST_PLAN.md` belgelerini okuyun.

@@ -21,6 +21,8 @@ import com.example.core.model.SafetyGate
 import com.example.core.model.StructuredError
 import com.example.core.model.TargetDeviceInfo
 import com.example.core.model.UsbDeviceSummary
+import com.example.data.profiles.DeviceProfile
+import com.example.data.profiles.DeviceProfiles
 import com.example.fastboot.CommandPolicyDecision
 import com.example.fastboot.FastbootCommandPolicy
 import com.example.fastboot.FastbootProtocol
@@ -59,8 +61,9 @@ data class MiGoatUiState(
     val flashPlan: FlashPlan? = null,
     val rootImageReport: RootImageReport? = null,
     val isInspectingRootImage: Boolean = false,
-    val diagnosticInput: String = "Wofmixim.c10",
+    val diagnosticInput: String = "3.0.305.0.WOFMIXM.C10",
     val diagnosticFindings: List<DiagnosticFinding> = emptyList(),
+    val referenceProfile: DeviceProfile = DeviceProfiles.REDMI_NOTE_14_PRO_4G_OBSIDIAN_REF,
     val consoleEntries: List<ConsoleEntry> = emptyList(),
     val consoleInput: String = "getvar product",
     val isSendingConsoleCommand: Boolean = false,
@@ -121,10 +124,10 @@ class MiGoatViewModel(application: Application) : AndroidViewModel(application) 
                 recomputeState(devices = devices)
             }
         }
-        // Seed initial non-speculative Wofmixim.c10 guidance without claiming any diagnosis
-        val initialFindings = container.diagnosticEngine.analyzeQuery("Wofmixim.c10")
+        // Seed initial non-speculative WOFMIXM.C10 guidance without claiming any diagnosis
+        val initialFindings = container.diagnosticEngine.analyzeQuery("3.0.305.0.WOFMIXM.C10")
         _uiState.update { it.copy(diagnosticFindings = initialFindings) }
-        logger.info("MiGoat", "V1.0 başlatıldı — gerçek Android USB Host taraması aktif.")
+        logger.info("MiGoat", "V1.0 başlatıldı — gerçek Android USB Host taraması aktif (donanımda doğrulanmadı).")
         refreshAll()
     }
 
@@ -400,7 +403,8 @@ class MiGoatViewModel(application: Application) : AndroidViewModel(application) 
             freeStorageBytes = state.freeStorageBytes,
             userConfirmedDataWipe = state.userConfirmedDataWipe,
             finalUserApproved = state.finalUserApproved,
-            hasVerifiedDeviceProfile = false // V1.0 honesty: no physically verified full-ROM profile embedded
+            hasVerifiedDeviceProfile = false, // V1.0 honesty: reference profile is unverified
+            softwareBuildHint = state.referenceProfile.reportedSoftwareExample
         )
         val plan = FlashPlanner.buildPlan(
             option = state.selectedFlashOption,

@@ -1,5 +1,8 @@
 package com.example.ui.settings
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.BorderStroke
@@ -18,17 +21,29 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.example.BuildConfig
+import com.example.R
+import com.example.core.AppConstants
 import com.example.core.model.LogEntry
 import com.example.ui.components.AdaptiveContentContainer
 import com.example.ui.components.KeyValueRow
@@ -36,23 +51,57 @@ import com.example.ui.components.MiGoatTopBar
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.ServiceCard
 import com.example.ui.components.StatusIcon
+import com.example.ui.components.StatusPill
 import com.example.ui.theme.CardBorder
+import com.example.ui.theme.CrimsonAccent
 import com.example.ui.theme.GraphiteBg
 import com.example.ui.theme.JetBrainsMonoFamily
+import com.example.ui.theme.StatusAmber
+import com.example.ui.theme.StatusAmberBg
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
+import kotlinx.coroutines.launch
 
 @Composable
 fun SettingsScreen(
     logs: List<LogEntry>,
     onBack: () -> Unit,
     onResetOnboarding: () -> Unit,
-    onClearLogs: () -> Unit
+    onClearLogs: () -> Unit,
+    onOpenHistory: () -> Unit
 ) {
     val context = LocalContext.current
+    val snackbarHostState = remember { SnackbarHostState() }
+    val coroutineScope = rememberCoroutineScope()
+    val copiedMessage = stringResource(R.string.settings_open_source_copied)
+    val openErrorMessage = stringResource(R.string.settings_open_source_error)
+
+    fun showMessage(msg: String) {
+        coroutineScope.launch {
+            snackbarHostState.showSnackbar(msg)
+        }
+    }
+
     fun openUrl(url: String) {
-        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+        runCatching {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+        }.onFailure {
+            showMessage(openErrorMessage)
+        }
+    }
+
+    fun copyUrl(url: String) {
+        runCatching {
+            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+            clipboard?.setPrimaryClip(ClipData.newPlainText("MiGoat Depo", url))
+            showMessage(copiedMessage)
+        }.onFailure {
+            showMessage("Bağlantı panoya kopyalanamadı.")
+        }
     }
 
     val officialLinks = listOf(
@@ -67,10 +116,11 @@ fun SettingsScreen(
 
     Scaffold(
         containerColor = GraphiteBg,
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
             MiGoatTopBar(
-                title = "Yardım ve Ayarlar",
-                subtitle = "Kaynaklar, Günlük ve Lisanslar",
+                title = "Ayarlar / Hakkında",
+                subtitle = "Açık Kaynak, Kaynaklar ve Lisans Durumu",
                 onBack = onBack
             )
         }
@@ -84,12 +134,84 @@ fun SettingsScreen(
         ) {
             item {
                 AdaptiveContentContainer {
-                    SectionHeader(title = "Uygulama Bilgisi")
+                    SectionHeader(title = stringResource(R.string.settings_open_source_title))
+                    ServiceCard(borderColor = CrimsonAccent.copy(alpha = 0.45f)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(Icons.Default.Code, contentDescription = null, tint = CrimsonAccent)
+                            Text(
+                                text = "Açık Kaynak Kod",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = TextPrimary
+                            )
+                        }
+                        Text(
+                            text = AppConstants.OPEN_SOURCE_REPO_URL,
+                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = JetBrainsMonoFamily),
+                            color = TextSecondary,
+                            modifier = Modifier.testTag("settings_open_source_url")
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Button(
+                                onClick = { openUrl(AppConstants.OPEN_SOURCE_REPO_URL) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("settings_open_source_button"),
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = CrimsonAccent)
+                            ) {
+                                Text(stringResource(R.string.settings_open_source_open), color = TextPrimary)
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Icon(
+                                    Icons.AutoMirrored.Filled.OpenInNew,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                    tint = TextPrimary
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = { copyUrl(AppConstants.OPEN_SOURCE_REPO_URL) },
+                                modifier = Modifier
+                                    .height(48.dp)
+                                    .testTag("settings_copy_repo_button"),
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, CardBorder)
+                            ) {
+                                Icon(
+                                    Icons.Default.ContentCopy,
+                                    contentDescription = stringResource(R.string.settings_open_source_copy),
+                                    modifier = Modifier.size(18.dp),
+                                    tint = TextPrimary
+                                )
+                            }
+                        }
+                    }
+
+                    SectionHeader(title = "Hakkında")
                     ServiceCard {
-                        KeyValueRow("Sürüm", "MiGoat V1.0")
+                        KeyValueRow("Uygulama Adı", AppConstants.APP_DISPLAY_NAME)
+                        KeyValueRow("Sürüm Adı", BuildConfig.VERSION_NAME, monospaceValue = true)
+                        KeyValueRow("Sürüm Kodu", BuildConfig.VERSION_CODE.toString(), monospaceValue = true)
                         KeyValueRow("Paket Kimliği", context.packageName, monospaceValue = true)
-                        KeyValueRow("Kaynak Kontrol Tarihi", "2026-12-24")
-                        KeyValueRow("Doğrulama Durumu", "Fiziksel cihazda test edilmedi")
+                        KeyValueRow("Açık Kaynak Depo", AppConstants.OPEN_SOURCE_REPO_URL, monospaceValue = true)
+                        KeyValueRow("Kaynak Kontrol Tarihi", AppConstants.SOURCE_CHECK_DATE)
+                        KeyValueRow("Doğrulama Durumu", "Donanımda doğrulanmadı")
+                        StatusPill(
+                            label = "LICENSE dosyası henüz tanımlı değil",
+                            color = StatusAmber,
+                            backgroundColor = StatusAmberBg
+                        )
+                        Text(
+                            text = AppConstants.LICENSE_STATUS_NOTE,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary
+                        )
                         OutlinedButton(
                             onClick = onResetOnboarding,
                             modifier = Modifier
@@ -125,10 +247,20 @@ fun SettingsScreen(
                     ServiceCard {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("Son kayıtlar", style = MaterialTheme.typography.titleSmall, color = TextPrimary)
+                            OutlinedButton(
+                                onClick = onOpenHistory,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("settings_open_history"),
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, CardBorder)
+                            ) {
+                                Text("Tüm Geçmişi Aç", color = TextPrimary)
+                            }
                             OutlinedButton(
                                 onClick = onClearLogs,
                                 modifier = Modifier.height(48.dp),
@@ -141,7 +273,7 @@ fun SettingsScreen(
                         if (logs.isEmpty()) {
                             Text("Henüz günlük kaydı yok.", style = MaterialTheme.typography.bodySmall, color = TextMuted)
                         } else {
-                            logs.take(20).forEach { entry ->
+                            logs.take(5).forEach { entry ->
                                 Row(
                                     verticalAlignment = Alignment.Top,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -157,14 +289,14 @@ fun SettingsScreen(
                         }
                     }
 
-                    SectionHeader(title = "Açık Kaynak Bileşenler")
+                    SectionHeader(title = "Üçüncü Taraf Bileşenler")
                     ServiceCard {
                         Text(
                             text = "• AndroidX Compose, Navigation, Lifecycle, DataStore, DocumentFile (Apache 2.0)\n" +
                                 "• Kotlin Coroutines (Apache 2.0)\n" +
                                 "• Apache Commons Compress 1.27.1 (Apache 2.0)\n" +
                                 "• Coil Compose 2.7.0 (Apache 2.0)\n" +
-                                "Tam lisans listesi proje kökündeki THIRD_PARTY_NOTICES.md dosyasındadır.",
+                                "Tam liste proje kökündeki THIRD_PARTY_NOTICES.md dosyasındadır.",
                             style = MaterialTheme.typography.bodySmall,
                             color = TextSecondary
                         )

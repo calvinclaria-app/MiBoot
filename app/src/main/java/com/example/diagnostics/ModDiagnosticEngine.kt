@@ -22,21 +22,31 @@ class ModDiagnosticEngine(private val context: Context) {
         val lower = trimmed.lowercase()
         val findings = mutableListOf<DiagnosticFinding>()
 
-        if (lower.contains("wofmixim.c10") || lower.contains("wofmixim")) {
+        if (lower.contains("wofmixm.c10") || lower.contains("wofmixim.c10") ||
+            lower.contains("wofmixm") || lower.contains("wofmixim") || lower.contains("obsidian")
+        ) {
             findings.add(
                 DiagnosticFinding(
-                    title = "Bilinmeyen ibare: Wofmixim.c10",
+                    title = "WOFMIXM.C10 / yazılım ibaresi incelemesi",
                     status = VerificationStatus.UNKNOWN,
-                    detail = "'Wofmixim.c10' doğrulanmış bir Xiaomi sistem bileşeni olarak varsayılamaz. Tek başına dosya/dize adından zararlı yazılım, bozuk dosya veya yama sonucu çıkarılamaz.",
-                    nextStep = "Bu ibarenin geçtiği tam ekran görüntüsünü, tam log satırını, dosya yolunu veya paket adını (salt-okunur log dosyası olarak) seçip inceleyin."
+                    detail = "'3.0.305.0.WOFMIXM.C10' / 'WOFMIXM.C10' ifadesi tek başına bozuk ROM, zararlı yazılım veya yama kanıtı değildir. Mevcut başlangıç profili (Redmi Note 14 Pro 4G / obsidian, bootloader açık, root yok) yalnızca kullanıcı bildirimidir ve Fastboot ile doğrulanmamıştır.",
+                    nextStep = "Kesin kök neden uydurulmaz. Varsa tam OTA/Fastboot log dosyasını salt-okunur seçin veya Fastboot Komut Merkezi'nden getvar sonuçlarını kaydedin."
                 )
             )
             findings.add(
                 DiagnosticFinding(
-                    title = "Güvenli doğrulama ve geri dönüş hazırlığı",
+                    title = "Veri silmeyen ön kontrol listesi (OTA / Güncelleme)",
                     status = VerificationStatus.PROBABLE,
-                    detail = "OTA veya güncelleme öncesi verilerinizi yedeklemek, doğru bölge paketini ve bootloader kilit durumunu doğrulamak en güvenli yoldur.",
-                    nextStep = "Bilinmeyen dosyaları otomatik silmeyin veya sistem bölümüne müdahale etmeyin. Gerekirse resmî ROM'a dönüş ihtimalini Bootloader/ROM Sağlığı ekranlarından kontrol edin."
+                    detail = "Root bulunmaması ve Magisk/APatch kurulu olmaması normal durumdur. Güncelleme veya inceleme öncesi veri silmeyen salt-okunur doğrulamalar önceliklidir.",
+                    nextStep = "1) Yedek alın. 2) Fastboot'ta product/unlocked/current-slot/anti değerlerini doğrulayın. 3) Bölge (Global / WOFMIXM) ve tam model eşleşmesini resmî kaynakla kontrol edin. 4) HyperOS 4 desteğini yalnızca resmî dağıtım kaynağıyla teyit edin."
+                )
+            )
+            findings.add(
+                DiagnosticFinding(
+                    title = "C10 / kilitleme güvenlik uyarısı",
+                    status = VerificationStatus.PROBABLE,
+                    detail = "C10 eki içeren veya kaynağı doğrulanmamış sistemlerde bootloader kilitleme (Clean All & Lock) yüksek risk taşır.",
+                    nextStep = "Otomatik dosya silme yapmayın ve Clean All & Lock seçeneğini kapalı tutun."
                 )
             )
         }
