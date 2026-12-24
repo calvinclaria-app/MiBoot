@@ -21,6 +21,7 @@ import com.example.ui.onboarding.OnboardingScreen
 import com.example.ui.problems.ProblemsScreen
 import com.example.ui.romhealth.RomHealthScreen
 import com.example.ui.root.RootScreen
+import com.example.ui.services.ServicesHubScreen
 import com.example.ui.settings.SettingsScreen
 import com.example.ui.theme.GraphiteBg
 
@@ -33,6 +34,7 @@ sealed class MiGoatRoute(val route: String) {
     data object Problems : MiGoatRoute("problems")
     data object Bootloader : MiGoatRoute("bootloader")
     data object Console : MiGoatRoute("console")
+    data object Services : MiGoatRoute("services")
     data object History : MiGoatRoute("history")
     data object Settings : MiGoatRoute("settings")
 }
@@ -149,6 +151,28 @@ fun MiGoatApp(viewModel: MiGoatViewModel) {
                 onToggleFavorite = { viewModel.toggleFavoriteCommand(it) }
             )
         }
+        composable(MiGoatRoute.Services.route) {
+            ServicesHubScreen(
+                adbSnapshot = uiState.adbSnapshot,
+                adbPackages = uiState.adbPackages,
+                isAdbBusy = uiState.isAdbBusy,
+                serviceResults = uiState.serviceResults,
+                isRunningSuite = uiState.isRunningServiceSuite,
+                vaultEntries = uiState.vaultEntries,
+                vaultHasKey = uiState.vaultHasKey,
+                lastVaultMessage = uiState.lastVaultMessage,
+                onBack = { navController.popBackStack() },
+                onRunAllTests = { viewModel.runAllServiceTests() },
+                onRunSingleTest = { viewModel.runSingleServiceTest(it) },
+                onConnectAdb = { viewModel.connectAdbUsb() },
+                onLoadAdbPackages = { viewModel.loadAdbPackages() },
+                onUninstallPackage = { viewModel.uninstallAdbPackage(it) },
+                onDisablePackage = { viewModel.disableAdbPackage(it) },
+                onSaveVaultReport = { viewModel.saveEncryptedServiceReport() },
+                onReadVaultReport = { viewModel.readEncryptedServiceReport(it) },
+                onClearVault = { viewModel.clearEncryptedVaultAndKey() }
+            )
+        }
         composable(MiGoatRoute.History.route) {
             HistoryScreen(
                 logs = logs,
@@ -160,9 +184,13 @@ fun MiGoatApp(viewModel: MiGoatViewModel) {
         composable(MiGoatRoute.Settings.route) {
             SettingsScreen(
                 logs = logs,
+                vaultCount = uiState.vaultEntries.size,
+                vaultHasKey = uiState.vaultHasKey,
                 onBack = { navController.popBackStack() },
                 onResetOnboarding = { viewModel.resetOnboarding() },
                 onClearLogs = { viewModel.clearLogs() },
+                onClearVault = { viewModel.clearEncryptedVaultAndKey() },
+                onExportRedactedLogs = { viewModel.buildRedactedLogsExportText() },
                 onOpenHistory = { navController.navigate(MiGoatRoute.History.route) }
             )
         }

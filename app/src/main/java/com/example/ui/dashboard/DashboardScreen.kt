@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.HealthAndSafety
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Memory
+import androidx.compose.material.icons.filled.MiscellaneousServices
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Terminal
@@ -52,7 +53,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.BuildConfig
 import com.example.R
+import com.example.core.AppConstants
 import com.example.core.model.CheckStatus
 import com.example.core.model.ProtocolMode
 import com.example.ui.MiGoatUiState
@@ -181,6 +184,16 @@ fun DashboardScreen(
             testTag = "cat_console"
         ),
         MenuCategoryItem(
+            route = MiGoatRoute.Services,
+            title = stringResource(R.string.cat_services),
+            subtitle = "12 donanım testi, ADB ve Wi-Fi ADB",
+            icon = Icons.Default.MiscellaneousServices,
+            accent = StatusGreen,
+            accentBg = StatusGreenBg,
+            badge = "Yeni",
+            testTag = "cat_services"
+        ),
+        MenuCategoryItem(
             route = MiGoatRoute.History,
             title = stringResource(R.string.cat_history),
             subtitle = "Filtrelenebilir oturum günlükleri",
@@ -209,8 +222,8 @@ fun DashboardScreen(
         containerColor = GraphiteBg,
         topBar = {
             MiGoatTopBar(
-                title = "MiGoat V1.0",
-                subtitle = "OTG Xiaomi Servis & Fastboot Paneli",
+                title = "${AppConstants.APP_DISPLAY_NAME} · v${BuildConfig.VERSION_NAME}",
+                subtitle = "OTG Xiaomi Servis, ADB & Fastboot Paneli",
                 actions = {
                     IconButton(
                         onClick = onRefreshUsb,
@@ -463,7 +476,7 @@ fun DashboardScreen(
 
                     SectionHeader(
                         title = "Servis Kategorileri",
-                        subtitle = "10 modül • Önce teşhis, sonra onay, en son flash"
+                        subtitle = "11 modül • Önce teşhis, sonra onay, en son flash"
                     )
 
                     categories.chunked(2).forEach { pair ->

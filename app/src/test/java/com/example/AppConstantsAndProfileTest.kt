@@ -12,8 +12,9 @@ class AppConstantsAndProfileTest {
     @Test
     fun openSourceRepoUrlMatchesExpectedRepository() {
         assertEquals("https://github.com/calvinclaria-app/MiBoot", AppConstants.OPEN_SOURCE_REPO_URL)
-        assertEquals("MiGoat", AppConstants.APP_DISPLAY_NAME)
+        assertEquals("MiGoat Service Suite", AppConstants.APP_DISPLAY_NAME)
         assertTrue(AppConstants.LICENSE_STATUS_NOTE.contains("LICENSE"))
+        assertTrue(AppConstants.LICENSE_STATUS_NOTE.contains("Apache License 2.0"))
     }
 
     @Test

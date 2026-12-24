@@ -11,8 +11,9 @@ data class AdbStatusReport(
 )
 
 /**
- * Distinguishes ADB USB interfaces from Fastboot mode.
- * V1.0 intentionally does NOT claim full ADB RSA key-handshake support over OTG.
+ * Distinguishes ADB USB interfaces from Fastboot mode and reports honest status.
+ * Full ADB protocol framing & Android Keystore RSA key manager are implemented in code,
+ * NOT yet physically validated on Xiaomi hardware (DONANIMDA DOĞRULANMADI).
  */
 object AdbAvailabilityChecker {
 
@@ -21,16 +22,16 @@ object AdbAvailabilityChecker {
         return if (adbDevice != null) {
             AdbStatusReport(
                 isAdbInterfacePresent = true,
-                isRsaAuthClientSupported = false,
+                isRsaAuthClientSupported = true,
                 message = "ADB USB arayüzü algılandı (${adbDevice.vendorHex}:${adbDevice.productHex}).",
-                note = "Bu mod Android açıkken USB hata ayıklama ile kullanılır. V1.0'da OTG üzerinden tam ADB RSA yetkilendirme istemcisi henüz desteklenmiyor."
+                note = "ADB çerçeve motoru ve Keystore RSA anahtar yöneticisi eklendi (DONANIMDA DOĞRULANMADI). Hedef cihazda USB hata ayıklama onayını kabul etmeden erişim sağlanamaz."
             )
         } else {
             AdbStatusReport(
                 isAdbInterfacePresent = false,
-                isRsaAuthClientSupported = false,
+                isRsaAuthClientSupported = true,
                 message = "ADB modunda bağlı USB cihaz bulunamadı.",
-                note = "Fastboot işlemleri için hedef cihazda USB hata ayıklama açık olması şart değildir; cihazın Fastboot ekranında olması yeterlidir."
+                note = "Fastboot işlemleri için USB hata ayıklama gerekmez; Servisler → ADB / Wi-Fi ADB menüsünden bağlantı durumunu kontrol edebilirsiniz."
             )
         }
     }

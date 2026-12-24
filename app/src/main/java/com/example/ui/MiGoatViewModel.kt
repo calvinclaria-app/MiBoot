@@ -5,9 +5,25 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.adb.AdbAvailabilityChecker
+import com.example.adb.AdbClient
+import com.example.adb.AdbCommandDecision
+import com.example.adb.AdbCommandPolicy
+import com.example.adb.AdbConnectionState
+import com.example.adb.AdbDeviceSnapshot
+import com.example.adb.AdbInstalledPackage
+import com.example.adb.AdbKeyManager
 import com.example.adb.AdbStatusReport
+import com.example.adb.AdbUsbTransport
+import com.example.BuildConfig
+import com.example.core.AppConstants
 import com.example.core.AppContainer
 import com.example.core.model.ConsoleEntry
+import com.example.core.security.SensitiveDataRedactor
+import com.example.core.security.VaultEntryMeta
+import com.example.services.HardwareDiagnosticsHelper
+import com.example.services.ServiceCategoryId
+import com.example.services.ServiceStatusMapper
+import com.example.services.ServiceTestResult
 import com.example.core.model.DiagnosticFinding
 import com.example.core.model.FlashOption
 import com.example.core.model.FlashPlan
@@ -67,7 +83,15 @@ data class MiGoatUiState(
     val consoleEntries: List<ConsoleEntry> = emptyList(),
     val consoleInput: String = "getvar product",
     val isSendingConsoleCommand: Boolean = false,
-    val statusBannerMessage: String? = null
+    val statusBannerMessage: String? = null,
+    val adbSnapshot: AdbDeviceSnapshot = AdbDeviceSnapshot(),
+    val adbPackages: List<AdbInstalledPackage> = emptyList(),
+    val isAdbBusy: Boolean = false,
+    val serviceResults: List<ServiceTestResult> = emptyList(),
+    val isRunningServiceSuite: Boolean = false,
+    val vaultEntries: List<VaultEntryMeta> = emptyList(),
+    val vaultHasKey: Boolean = false,
+    val lastVaultMessage: String? = null
 )
 
 class MiGoatViewModel(application: Application) : AndroidViewModel(application) {
@@ -76,6 +100,9 @@ class MiGoatViewModel(application: Application) : AndroidViewModel(application) 
     private val usbHostManager = container.usbHostManager
     private val logger = container.logger
     private val preferences = container.preferences
+    private val technicianVault = container.technicianVault
+    private val diagnosticsHelper = HardwareDiagnosticsHelper(application)
+    private val adbKeyManager = AdbKeyManager()
 
     private val permissionHandler = UsbPermissionHandler(
         context = application,
@@ -127,7 +154,8 @@ class MiGoatViewModel(application: Application) : AndroidViewModel(application) 
         // Seed initial non-speculative WOFMIXM.C10 guidance without claiming any diagnosis
         val initialFindings = container.diagnosticEngine.analyzeQuery("3.0.305.0.WOFMIXM.C10")
         _uiState.update { it.copy(diagnosticFindings = initialFindings) }
-        logger.info("MiGoat", "V1.0 başlatıldı — gerçek Android USB Host taraması aktif (donanımda doğrulanmadı).")
+        logger.info("MiGoat", "${AppConstants.APP_DISPLAY_NAME} v${BuildConfig.VERSION_NAME} başlatıldı — gerçek USB Host ve ADB/Fastboot katmanları aktif (donanımda doğrulanmadı).")
+        refreshVaultState()
         refreshAll()
     }
 
@@ -217,6 +245,9 @@ class MiGoatViewModel(application: Application) : AndroidViewModel(application) 
             } else {
                 current.targetDevice
             }
+            val hasAdb = devices.any { it.detectedMode == ProtocolMode.ADB }
+            val nextAdbSnapshot = if (hasAdb) current.adbSnapshot else AdbDeviceSnapshot()
+            val nextAdbPackages = if (hasAdb) current.adbPackages else emptyList()
             current.copy(
                 isUsbHostSupported = supported,
                 attachedDevices = devices,
@@ -224,7 +255,9 @@ class MiGoatViewModel(application: Application) : AndroidViewModel(application) 
                 targetDevice = nextTarget,
                 healthChecks = snapshot.checks,
                 batteryPercent = snapshot.batteryPercent,
-                freeStorageBytes = snapshot.freeStorageBytes
+                freeStorageBytes = snapshot.freeStorageBytes,
+                adbSnapshot = nextAdbSnapshot,
+                adbPackages = nextAdbPackages
             )
         }
         recomputeSafetyAndPlan()
@@ -561,5 +594,253 @@ class MiGoatViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update { current ->
             current.copy(consoleEntries = (listOf(entry) + current.consoleEntries).take(60))
         }
+    }
+
+    // ---- Services Diagnostics Suite ----
+
+    fun runAllServiceTests() {
+        viewModelScope.launch(Dispatchers.IO) {
+            _uiState.update { it.copy(isRunningServiceSuite = true) }
+            val results = diagnosticsHelper.runSequentialReadOnlySuite(_uiState.value.adbSnapshot)
+            val summary = ServiceStatusMapper.summarize(results)
+            logger.info(
+                "Servisler",
+                "Test & Run tamamlandı: OK=${summary.passCount}, Uyarı=${summary.warningCount}, Hata=${summary.failCount}, Belirsiz=${summary.unknownCount}"
+            )
+            _uiState.update { it.copy(serviceResults = results, isRunningServiceSuite = false) }
+        }
+    }
+
+    fun runSingleServiceTest(category: ServiceCategoryId) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val result = diagnosticsHelper.runSingleCheck(category, _uiState.value.adbSnapshot)
+            _uiState.update { current ->
+                val updated = current.serviceResults.filterNot { it.category == category } + result
+                val ordered = ServiceCategoryId.entries.mapNotNull { cat -> updated.firstOrNull { it.category == cat } }
+                current.copy(serviceResults = ordered)
+            }
+            logger.info("Servisler", "${category.title} -> ${result.status.labelTr}")
+        }
+    }
+
+    // ---- ADB USB Transport & App Manager ----
+
+    private fun withAdbClient(block: (AdbClient) -> Unit) {
+        val candidate = _uiState.value.attachedDevices.firstOrNull { it.detectedMode == ProtocolMode.ADB }
+        if (candidate == null) {
+            _uiState.update {
+                it.copy(
+                    adbSnapshot = AdbDeviceSnapshot(
+                        state = AdbConnectionState.DISCONNECTED,
+                        errorMessage = "ADB modunda bağlı bir USB cihazı görünmüyor."
+                    )
+                )
+            }
+            return
+        }
+        if (!candidate.hasPermission) {
+            requestUsbPermission(candidate.deviceName)
+            return
+        }
+        val raw = usbHostManager.getRawDevice(candidate.deviceName) ?: return
+        val usbManager = usbHostManager.usbManager ?: return
+
+        viewModelScope.launch(Dispatchers.IO) {
+            _uiState.update { it.copy(isAdbBusy = true) }
+            val transport = AdbUsbTransport(usbManager, raw)
+            try {
+                transport.open()
+                val client = AdbClient(
+                    transport = transport,
+                    signToken = { token -> adbKeyManager.signAuthToken(token) },
+                    exportPublicKey = { adbKeyManager.exportAdbPublicKeyBytes() }
+                )
+                block(client)
+            } catch (e: Exception) {
+                val safeMsg = SensitiveDataRedactor.redact(e.message ?: "ADB USB hatası")
+                logger.error("ADB", safeMsg)
+                _uiState.update {
+                    it.copy(
+                        adbSnapshot = AdbDeviceSnapshot(
+                            state = AdbConnectionState.ERROR,
+                            errorMessage = safeMsg
+                        )
+                    )
+                }
+            } finally {
+                transport.close()
+                _uiState.update { it.copy(isAdbBusy = false) }
+            }
+        }
+    }
+
+    fun connectAdbUsb() {
+        withAdbClient { client ->
+            val connected = client.connect()
+            if (connected.state == AdbConnectionState.READY) {
+                val snapshot = client.queryReadOnlyProperties(connected.banner)
+                logger.info("ADB", "Bağlandı (DONANIMDA DOĞRULANMADI) — model=${snapshot.model}")
+                _uiState.update { it.copy(adbSnapshot = snapshot) }
+            } else {
+                logger.warn("ADB", "Bağlantı durumu: ${connected.state.labelTr}")
+                _uiState.update { it.copy(adbSnapshot = connected) }
+            }
+        }
+    }
+
+    fun loadAdbPackages() {
+        withAdbClient { client ->
+            val connected = client.connect()
+            if (connected.state != AdbConnectionState.READY) {
+                _uiState.update { it.copy(adbSnapshot = connected) }
+                return@withAdbClient
+            }
+            val listResult = client.listPackages()
+            listResult
+                .onSuccess { pkgs ->
+                    logger.info("ADB", "${pkgs.size} paket listelendi (kullanıcı + sistem).")
+                    _uiState.update {
+                        it.copy(
+                            adbSnapshot = client.queryReadOnlyProperties(connected.banner),
+                            adbPackages = pkgs
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    val safeMsg = SensitiveDataRedactor.redact(err.message ?: "Paket listesi alınamadı.")
+                    logger.error("ADB", safeMsg)
+                    _uiState.update {
+                        it.copy(adbSnapshot = connected.copy(errorMessage = safeMsg))
+                    }
+                }
+        }
+    }
+
+    fun uninstallAdbPackage(packageName: String) {
+        val decision = AdbCommandPolicy.buildSafeUserUninstallCommand(packageName)
+        executeValidatedAdbPackageDecision(decision, "kaldırma (--user 0)")
+    }
+
+    fun disableAdbPackage(packageName: String) {
+        val decision = AdbCommandPolicy.buildSafeUserDisableCommand(packageName)
+        executeValidatedAdbPackageDecision(decision, "devre dışı bırakma (--user 0)")
+    }
+
+    private fun executeValidatedAdbPackageDecision(decision: AdbCommandDecision, label: String) {
+        when (decision) {
+            is AdbCommandDecision.Blocked -> {
+                logger.warn("ADB", "Engellenen paket işlemi ($label): ${decision.reason}")
+                _uiState.update {
+                    it.copy(adbSnapshot = it.adbSnapshot.copy(errorMessage = decision.reason))
+                }
+            }
+            is AdbCommandDecision.AllowedPackageAction -> {
+                withAdbClient { client ->
+                    val connected = client.connect()
+                    if (connected.state != AdbConnectionState.READY) {
+                        _uiState.update { it.copy(adbSnapshot = connected) }
+                        return@withAdbClient
+                    }
+                    val res = client.executeValidatedPackageAction(decision)
+                    val msg = if (res.succeeded) {
+                        "${decision.packageName} için $label yanıtı: ${res.output.ifBlank { "tamamlandı" }}"
+                    } else {
+                        "${decision.packageName} $label hatası: ${res.errorMessage ?: "bilinmeyen"}"
+                    }
+                    logger.info("ADB", SensitiveDataRedactor.redact(msg))
+                    _uiState.update { it.copy(adbSnapshot = connected.copy(errorMessage = if (res.succeeded) null else msg)) }
+                    if (res.succeeded) {
+                        client.listPackages().onSuccess { pkgs ->
+                            _uiState.update { it.copy(adbPackages = pkgs) }
+                        }
+                    }
+                }
+            }
+            is AdbCommandDecision.AllowedReadOnly -> Unit
+        }
+    }
+
+    // ---- Encrypted Offline Technician Vault & Redacted Export ----
+
+    fun refreshVaultState() {
+        val entries = technicianVault.listReports()
+        val hasKey = technicianVault.hasKeystoreKey()
+        _uiState.update { it.copy(vaultEntries = entries, vaultHasKey = hasKey) }
+    }
+
+    fun saveEncryptedServiceReport() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val state = _uiState.value
+            val summary = ServiceStatusMapper.summarize(state.serviceResults)
+            val body = buildString {
+                appendLine("${AppConstants.APP_DISPLAY_NAME} v${BuildConfig.VERSION_NAME} (code=${BuildConfig.VERSION_CODE})")
+                appendLine("Ozet: OK=${summary.passCount}, WARNING=${summary.warningCount}, FAIL=${summary.failCount}, UNKNOWN=${summary.unknownCount}")
+                appendLine("ADB: ${state.adbSnapshot.state.labelTr} | Model: ${state.adbSnapshot.model}")
+                appendLine("---")
+                state.serviceResults.forEach { res ->
+                    appendLine("[${res.status.name}] ${res.title}: ${res.summary}")
+                }
+            }
+            val reportId = "rapor_${System.currentTimeMillis()}"
+            technicianVault.saveRedactedReport(reportId, body)
+                .onSuccess { meta ->
+                    logger.info("Kasa", "Şifreli yerel rapor kaydedildi: ${meta.fileName} (${meta.sizeBytes} B)")
+                    _uiState.update {
+                        it.copy(lastVaultMessage = "Şifreli ve redakte edilmiş rapor kaydedildi: ${meta.fileName}")
+                    }
+                    refreshVaultState()
+                }
+                .onFailure { err ->
+                    val safeMsg = SensitiveDataRedactor.redact(err.message ?: "Şifreleme hatası")
+                    logger.error("Kasa", safeMsg)
+                    _uiState.update { it.copy(lastVaultMessage = "Rapor kaydedilemedi: $safeMsg") }
+                }
+        }
+    }
+
+    fun readEncryptedServiceReport(id: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            technicianVault.readReport(id)
+                .onSuccess { text ->
+                    _uiState.update { it.copy(lastVaultMessage = text.take(400)) }
+                }
+                .onFailure { err ->
+                    val safeMsg = SensitiveDataRedactor.redact(err.message ?: "Çözme hatası")
+                    _uiState.update { it.copy(lastVaultMessage = "Rapor okunamadı (anahtar silinmiş veya veri bozulmuş olabilir): $safeMsg") }
+                }
+        }
+    }
+
+    fun clearEncryptedVaultAndKey() {
+        viewModelScope.launch(Dispatchers.IO) {
+            technicianVault.clearVaultAndDeleteKey()
+                .onSuccess {
+                    logger.warn("Kasa", "Şifreli yerel kayıtlar silindi ve Android Keystore anahtarı kaldırıldı.")
+                    _uiState.update {
+                        it.copy(
+                            vaultEntries = emptyList(),
+                            vaultHasKey = false,
+                            lastVaultMessage = "Tüm şifreli kayıtlar ve Keystore anahtarı kalıcı olarak silindi."
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    val safeMsg = SensitiveDataRedactor.redact(err.message ?: "Silme hatası")
+                    logger.error("Kasa", safeMsg)
+                    _uiState.update { it.copy(lastVaultMessage = "Temizleme hatası: $safeMsg") }
+                }
+        }
+    }
+
+    fun buildRedactedLogsExportText(): String {
+        val raw = buildString {
+            appendLine("${AppConstants.APP_DISPLAY_NAME} v${BuildConfig.VERSION_NAME} (code=${BuildConfig.VERSION_CODE})")
+            appendLine("Durum: Donanımda doğrulanmadı • Hassas veriler otomatik redakte edildi.")
+            appendLine("---")
+            logger.logs.value.forEach { entry ->
+                appendLine("[${entry.status.name}] [${entry.tag}] ${entry.message}")
+            }
+        }
+        return SensitiveDataRedactor.redact(raw)
     }
 }
