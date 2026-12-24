@@ -1,0 +1,30 @@
+<resources>
+    <string name="app_name">MiGoat</string>
+    <string name="app_tagline">Android OTG Xiaomi Servis ve Fastboot Yardımcı Aracı</string>
+    <string name="badge_not_tested_hw">Fiziksel cihazda test edilmedi</string>
+    <string name="badge_not_supported">Henüz desteklenmiyor</string>
+    <string name="action_skip">Atla</string>
+    <string name="action_next">İleri</string>
+    <string name="action_back">Geri</string>
+    <string name="action_start">Ana Panele Geç</string>
+    <string name="onboarding_title_1">Keçi Adam teknolojiyle küllerinden doğuyor.</string>
+    <string name="onboarding_body_1">Yaralı gönlümü tamir etmek için mekaniği kavramaya gerek yok sanırdım. Bazen iki kadeh şarap bile beni doğru yola çıkarmaz; önce doğru kabloyu takmak gerekiyormuş.</string>
+    <string name="onboarding_safety_note_1">Kısa not: Mizah burada biter. Cihazınıza yazma yapan tüm işlemlerde güvenlik doğrulamaları ve kullanıcı onayı her zaman önce gelir.</string>
+    <string name="onboarding_title_2">Önce teşhis, sonra onay, en son flash.</string>
+    <string name="onboarding_body_2">MiGoat, bilgisayar bulunmadığında USB OTG üzerinden Xiaomi, Redmi ve POCO cihazlarını analiz eder. Kilitli bootloader güvenliğini atlatmaz ve resmî olmayan yetki taklidi yapmaz.</string>
+    <string name="onboarding_title_3">Fastboot ≠ ADB ve yedekleme şartı.</string>
+    <string name="onboarding_body_3">Fastboot modunda USB hata ayıklama gerekmez; ADB yalnızca Android açıkken çalışır. Herhangi bir bölüm veya sistem işlemi öncesinde verilerinizi mutlaka yedekleyin.</string>
+    <string name="cd_goat_hero">Keçi Adam teknik maskot illüstrasyonu</string>
+    <string name="cd_service_bench">Elektronik teknik servis çalışma masası</string>
+    <string name="cd_otg_diagram">USB-C OTG ile host ve hedef telefon bağlantı şeması</string>
+    <string name="cd_navigate_back">Geri dön</string>
+    <string name="cd_refresh_usb">USB cihazlarını yeniden tara</string>
+    <string name="cat_root">Root</string>
+    <string name="cat_miflash">Mi Flash Tool</string>
+    <string name="cat_app_health">Uygulama Sağlığı</string>
+    <string name="cat_rom_health">ROM Sağlığı</string>
+    <string name="cat_problems">Sorunlar / Tanılama</string>
+    <string name="cat_bootloader">Bootloader</string>
+    <string name="cat_console">Fastboot Komut Merkezi</string>
+    <string name="cat_settings">Yardım ve Ayarlar</string>
+</resources>

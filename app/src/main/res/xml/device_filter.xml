@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Xiaomi (0x2717), Google Fastboot/ADB (0x18D1), Qualcomm (0x05C6), MediaTek (0x0E8D) -->
+    <!-- Fastboot interface: class=255 subclass=66 protocol=3; ADB: class=255 subclass=66 protocol=1 -->
+    <usb-device vendor-id="10007" />
+    <usb-device vendor-id="6353" />
+    <usb-device class="255" subclass="66" protocol="3" />
+    <usb-device class="255" subclass="66" protocol="1" />
+</resources>

@@ -1,0 +1,6 @@
+{
+  "name": "MiGoat",
+  "description": "Android OTG Xiaomi / Redmi / POCO servis, tanılama, ROM analizi ve doğrulanmış Fastboot yardımcı uygulaması.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

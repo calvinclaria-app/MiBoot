@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "verified": false,
+  "verificationDate": null,
+  "verifiedByHardware": null,
+  "codename": "REPLACE_WITH_EXACT_CODENAME",
+  "marketingName": "REPLACE_WITH_MODEL_NAME",
+  "region": "REPLACE_WITH_TR_EEA_GLOBAL_CN_IN_RU",
+  "hardwareVariant": "UNKNOWN",
+  "slotLayout": "UNKNOWN",
+  "androidVersion": null,
+  "hyperOsVersion": null,
+  "requiresFastbootdForDynamicPartitions": null,
+  "antiRollbackMinimum": null,
+  "allowedPartitions": [],
+  "expectedSha256Manifest": {},
+  "notes": "Bu yalnızca şablondur. Fiziksel cihazda uçtan uca doğrulanmadan 'verified' alanını true yapmayın ve Clean All & Lock seçeneğini açmayın."
+}
