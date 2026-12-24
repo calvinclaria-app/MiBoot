@@ -12,9 +12,9 @@ import org.junit.Test
 class ServiceDiagnosticsTest {
 
     @Test
-    fun servicesHubDefinesAllTwelveCategories() {
-        assertEquals(12, ServiceCategoryId.entries.size)
-        assertEquals(12, ServiceCategoryId.entries.map { it.routeSlug }.toSet().size)
+    fun servicesHubDefinesAllThirteenCategories() {
+        assertEquals(13, ServiceCategoryId.entries.size)
+        assertEquals(13, ServiceCategoryId.entries.map { it.routeSlug }.toSet().size)
     }
 
     @Test

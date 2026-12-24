@@ -178,8 +178,8 @@ fun ServicesHubScreen(
                         }
 
                         SectionHeader(
-                            title = "Servis Kategorileri (12)",
-                            subtitle = "Her kart gerçek API / araç ekranına bağlanır"
+                            title = "Servis Kategorileri (${ServiceCategoryId.entries.size})",
+                            subtitle = "Her kart gerçek API / yerel analiz ekranına bağlanır"
                         )
 
                         ServiceCategoryId.entries.forEach { cat ->
@@ -286,6 +286,7 @@ fun ServicesHubScreen(
                                 onReadReport = onReadVaultReport,
                                 onClearVault = onClearVault
                             )
+                            ServiceCategoryId.AI_DIAGNOSTIC -> AiDiagnosticContent(serviceResults = serviceResults)
                         }
                     }
                 }

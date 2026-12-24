@@ -48,10 +48,9 @@ enum class RomSuitability(val labelTr: String) {
     UNSUITABLE("Uygun Değil")
 }
 
-enum class FlashOption(val labelTr: String, val wipesUserData: Boolean, val locksBootloader: Boolean) {
-    SAVE_USER_DATA("Veriyi Koru (except_storage)", wipesUserData = false, locksBootloader = false),
-    CLEAN_ALL("Clean All (Tüm Verileri Sil)", wipesUserData = true, locksBootloader = false),
-    CLEAN_ALL_AND_LOCK("Clean All & Lock (Devre Dışı)", wipesUserData = true, locksBootloader = true)
+enum class FlashOption(val labelTr: String, val wipesUserData: Boolean) {
+    SAVE_USER_DATA("Veriyi Koru (except_storage)", wipesUserData = false),
+    CLEAN_ALL("Clean All (Tüm Verileri Sil)", wipesUserData = true)
 }
 
 enum class CommandImpact(val labelTr: String) {
@@ -83,7 +82,8 @@ data class UsbDeviceSummary(
     val isXiaomiFamily: Boolean,
     val detectedMode: ProtocolMode,
     val interfaces: List<UsbInterfaceSummary>,
-    val fastbootInterfaceId: Int? = null
+    val fastbootInterfaceId: Int? = null,
+    val connectedSinceMillis: Long? = null
 ) {
     val vendorHex: String get() = "0x%04X".format(vendorId)
     val productHex: String get() = "0x%04X".format(productId)
@@ -103,6 +103,7 @@ data class TargetDeviceInfo(
     val protocolMode: ProtocolMode = ProtocolMode.DISCONNECTED,
     val usbInfo: String = "UNKNOWN",
     val lastQueriedAtMillis: Long? = null,
+    val targetBatteryPercent: Int? = null, // Fastboot API standardly does not expose target battery
     val rawGetVarMap: Map<String, String> = emptyMap()
 )
 

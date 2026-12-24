@@ -154,7 +154,7 @@ fun BootloaderScreen(
 
                     ServiceCard(containerColor = StatusAmberBg, borderColor = StatusAmber.copy(alpha = 0.35f)) {
                         Text(
-                            text = "Kilitleme Politikası: MiGoat V1.0 içinde otomatik veya tek tık bootloader kilitleme (Clean All & Lock) devre dışıdır.",
+                            text = "Kilitleme Politikası: MiGoat içinde bootloader kilitleme (oem lock / flashing lock) komutu tamamen kaldırılmıştır ve desteklenmez.",
                             style = MaterialTheme.typography.bodySmall,
                             color = StatusAmber
                         )

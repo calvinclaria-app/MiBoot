@@ -1,0 +1,144 @@
+name: Monella Android CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-debug-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK command-line tools
+        uses: android-actions/setup-android@v3
+        with:
+          cmdline-tools-version: '12266719'
+          accept-android-sdk-licenses: 'true'
+          log-accepted-android-sdk-licenses: 'false'
+          packages: ''
+
+      - name: Install and verify Android SDK 37.0 packages
+        run: |
+          set -euo pipefail
+          echo "Checking available Android 37 SDK packages..."
+          sdkmanager --list --channel=0 --channel=1 | grep -E "platforms;android-37|build-tools;37|platform-tools" || true
+
+          # Always install platform-tools
+          sdkmanager --install "platform-tools"
+
+          # Install exact API 37.0 platform matching compileSdk release(37) minorApiLevel = 0
+          if ! sdkmanager --install "platforms;android-37.0"; then
+            echo "Trying preview channel for platforms;android-37.0..."
+            sdkmanager --channel=1 --install "platforms;android-37.0"
+          fi
+
+          # Find and install latest compatible Build Tools 37.x if published
+          BT_PKG=$(sdkmanager --list --channel=0 --channel=1 | awk '/build-tools;37\./{print $1}' | sort -V | tail -n 1 || true)
+          if [ -n "${BT_PKG}" ]; then
+            echo "Installing compatible build tools: ${BT_PKG}"
+            sdkmanager --channel=1 --install "${BT_PKG}"
+          else
+            echo "No build-tools;37.x package listed; checking installed build-tools..."
+            ls -la "${ANDROID_HOME}/build-tools" || true
+          fi
+
+          if [ ! -d "${ANDROID_HOME}/platforms/android-37.0" ]; then
+            echo "::error::Required SDK platform android-37.0 was not installed at ${ANDROID_HOME}/platforms/android-37.0"
+            ls -la "${ANDROID_HOME}/platforms" || true
+            exit 1
+          fi
+          echo "Verified Android SDK platform at ${ANDROID_HOME}/platforms/android-37.0"
+
+      - name: Validate Gradle Wrapper
+        uses: gradle/actions/wrapper-validation@v4
+
+      - name: Setup Gradle with cache
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+
+      - name: Prepare debug keystore (CI only)
+        run: |
+          if [ ! -f debug.keystore ]; then
+            if [ -f debug.keystore.base64 ]; then
+              tr -d '\r\n ' < debug.keystore.base64 | base64 -d > debug.keystore
+            else
+              keytool -genkeypair -v \
+                -keystore debug.keystore \
+                -storepass android \
+                -alias androiddebugkey \
+                -keypass android \
+                -keyalg RSA \
+                -keysize 2048 \
+                -validity 10000 \
+                -dname "CN=Android Debug,O=Android,C=US"
+            fi
+          fi
+
+      - name: Ensure gradlew is executable
+        run: chmod +x ./gradlew
+
+      - name: Run unit tests
+        run: ./gradlew --no-daemon :app:testDebugUnitTest
+
+      - name: Build Debug APK
+        run: ./gradlew --no-daemon :app:assembleDebug
+
+      - name: Generate APK SHA-256 checksum and build info
+        run: |
+          set -euo pipefail
+          mkdir -p build-artifacts
+          APK_FILE=$(ls app/build/outputs/apk/debug/*.apk | head -n 1)
+          APK_NAME=$(basename "${APK_FILE}")
+          sha256sum "${APK_FILE}" > "build-artifacts/${APK_NAME}.sha256"
+          {
+            echo "App: MiGoat Service Suite"
+            echo "Build Type: Debug APK (NOT Play Store release signed)"
+            echo "Workflow: monella.yml"
+            echo "Commit: ${GITHUB_SHA}"
+            echo "Ref: ${GITHUB_REF}"
+            echo "APK File: ${APK_NAME}"
+            echo "SHA-256: $(cut -d' ' -f1 "build-artifacts/${APK_NAME}.sha256")"
+            echo "Size: $(du -h "${APK_FILE}" | cut -f1)"
+            echo "Built At (UTC): $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo "Hardware Verification: DONANIMDA DOGRULANMADI"
+          } > build-artifacts/BUILD_INFO.txt
+          cat build-artifacts/BUILD_INFO.txt
+
+      - name: Upload Debug APK artifact
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: MiGoat-Service-Suite-debug-apk
+          path: |
+            app/build/outputs/apk/debug/*.apk
+            build-artifacts/*.sha256
+            build-artifacts/BUILD_INFO.txt
+          if-no-files-found: error
+
+      - name: Upload unit test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-reports
+          path: app/build/reports/tests/**
+          if-no-files-found: warn
+# Release imzalama için keystore/parola repoya eklenmez.
+# Release imzalama yalnızca GitHub Secrets (KEYSTORE_PATH, STORE_PASSWORD, KEY_PASSWORD)
+# yapılandırıldığında ayrıca etkinleştirilmelidir.

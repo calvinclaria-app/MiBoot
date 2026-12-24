@@ -31,7 +31,14 @@ class UsbHostManager(private val context: Context) {
     private val _attachedDevices = MutableStateFlow<List<UsbDeviceSummary>>(emptyList())
     val attachedDevices: StateFlow<List<UsbDeviceSummary>> = _attachedDevices.asStateFlow()
 
+    private val _lastScanTimeMillis = MutableStateFlow<Long?>(null)
+    val lastScanTimeMillis: StateFlow<Long?> = _lastScanTimeMillis.asStateFlow()
+
+    private val _lastErrorCode = MutableStateFlow<String?>(null)
+    val lastErrorCode: StateFlow<String?> = _lastErrorCode.asStateFlow()
+
     private val _rawDevices = mutableMapOf<String, UsbDevice>()
+    private val _connectedSinceByDevice = mutableMapOf<String, Long>()
     private var receiverRegistered = false
 
     private val usbEventReceiver = object : BroadcastReceiver() {
@@ -74,23 +81,36 @@ class UsbHostManager(private val context: Context) {
     }
 
     fun scanDevices(): List<UsbDeviceSummary> {
+        val now = System.currentTimeMillis()
+        _lastScanTimeMillis.value = now
         _isUsbHostSupported.value = checkUsbHostSupport()
         val manager = usbManager ?: run {
             _rawDevices.clear()
+            _connectedSinceByDevice.clear()
             _attachedDevices.value = emptyList()
+            _lastErrorCode.value = "USB_SERVICE_UNAVAILABLE"
             return emptyList()
         }
 
         val deviceMap = try {
+            _lastErrorCode.value = null
             manager.deviceList
         } catch (_: SecurityException) {
+            _lastErrorCode.value = "USB_SECURITY_EXCEPTION"
+            emptyMap()
+        } catch (_: Exception) {
+            _lastErrorCode.value = "USB_SCAN_ERROR"
             emptyMap()
         }
+
+        val currentNames = deviceMap.values.map { it.deviceName }.toSet()
+        _connectedSinceByDevice.keys.retainAll(currentNames)
 
         _rawDevices.clear()
         val summaries = deviceMap.values.map { device ->
             _rawDevices[device.deviceName] = device
-            toSummary(device, manager)
+            val connectedSince = _connectedSinceByDevice.getOrPut(device.deviceName) { now }
+            toSummary(device, manager, connectedSince)
         }.sortedByDescending {
             when (it.detectedMode) {
                 ProtocolMode.FASTBOOT_BOOTLOADER, ProtocolMode.FASTBOOTD -> 3
@@ -107,7 +127,11 @@ class UsbHostManager(private val context: Context) {
         return _rawDevices[deviceName] ?: usbManager?.deviceList?.get(deviceName)
     }
 
-    private fun toSummary(device: UsbDevice, manager: UsbManager): UsbDeviceSummary {
+    private fun toSummary(
+        device: UsbDevice,
+        manager: UsbManager,
+        connectedSinceMillis: Long?
+    ): UsbDeviceSummary {
         val hasPermission = manager.hasPermission(device)
         val interfaceSummaries = mutableListOf<UsbInterfaceSummary>()
         var fastbootInterfaceId: Int? = null
@@ -174,7 +198,8 @@ class UsbHostManager(private val context: Context) {
             isXiaomiFamily = device.vendorId in KNOWN_XIAOMI_VENDOR_IDS,
             detectedMode = detectedMode,
             interfaces = interfaceSummaries,
-            fastbootInterfaceId = fastbootInterfaceId
+            fastbootInterfaceId = fastbootInterfaceId,
+            connectedSinceMillis = connectedSinceMillis
         )
     }
 

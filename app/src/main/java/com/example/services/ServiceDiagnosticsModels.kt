@@ -18,7 +18,8 @@ enum class ServiceCategoryId(
     PLAY_SERVICES("Play Store / Play Services", "Paket sürümü, imza özeti ve çevrimdışı not", "play"),
     ADB_APP_MANAGER("ADB Uygulama Yöneticisi", "USB ADB bağlantısı ve güvenli paket kaldırma", "adb_apps"),
     WIFI_ADB("Wi-Fi ADB Bağlantısı", "Android 11+ mDNS keşfi ve eşleştirme rehberi", "wifi_adb"),
-    OFFLINE_REPORT("Servis Raporu / Kasa", "AES-256-GCM şifreli yerel kayıt ve dışa aktarım", "vault")
+    OFFLINE_REPORT("Servis Raporu / Kasa", "AES-256-GCM şifreli yerel kayıt ve dışa aktarım", "vault"),
+    AI_DIAGNOSTIC("AI Destekli Teşhis", "Çevrimdışı kural tabanlı arıza analizi ve kalibrasyon notları", "ai_diagnostic")
 }
 
 enum class ServiceTestStatus(val labelTr: String) {

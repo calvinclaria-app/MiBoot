@@ -45,8 +45,8 @@ class ModDiagnosticEngine(private val context: Context) {
                 DiagnosticFinding(
                     title = "C10 / kilitleme güvenlik uyarısı",
                     status = VerificationStatus.PROBABLE,
-                    detail = "C10 eki içeren veya kaynağı doğrulanmamış sistemlerde bootloader kilitleme (Clean All & Lock) yüksek risk taşır.",
-                    nextStep = "Otomatik dosya silme yapmayın ve Clean All & Lock seçeneğini kapalı tutun."
+                    detail = "C10 eki içeren veya kaynağı doğrulanmamış sistemlerde bootloader kilitleme yüksek risk taşır.",
+                    nextStep = "Otomatik dosya silme yapmayın; MiGoat içinde bootloader kilitleme komutu tamamen kaldırılmıştır."
                 )
             )
         }

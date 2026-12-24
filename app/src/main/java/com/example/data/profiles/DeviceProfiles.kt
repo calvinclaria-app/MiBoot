@@ -3,7 +3,7 @@ package com.example.data.profiles
 /**
  * Target device profile metadata.
  * IMPORTANT: A profile with verified = false is ONLY a user-reported reference point.
- * It must NEVER bypass getvar:product verification or unlock flashing / Clean All & Lock.
+ * It must NEVER bypass getvar:product verification or unlock flashing.
  */
 data class DeviceProfile(
     val marketingName: String,

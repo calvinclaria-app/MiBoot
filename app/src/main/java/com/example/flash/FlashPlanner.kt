@@ -18,7 +18,6 @@ object FlashPlanner {
         val targetScriptName = when (option) {
             FlashOption.CLEAN_ALL -> "flash_all.bat"
             FlashOption.SAVE_USER_DATA -> "flash_all_except_storage.bat"
-            FlashOption.CLEAN_ALL_AND_LOCK -> "flash_all_lock.bat"
         }
 
         val matchingScript = manifest?.scripts?.firstOrNull {
@@ -28,18 +27,28 @@ object FlashPlanner {
         val steps = matchingScript?.steps.orEmpty()
         val partitions = steps.mapNotNull { it.partition }.distinct()
 
-        val failedGates = gates.filter { it.status == CheckStatus.FAIL || (it.blocking && it.status == CheckStatus.WARNING) }
+        val blockedGate = gates.firstOrNull { it.status != CheckStatus.PASS }
         val blockReason = when {
-            option.locksBootloader -> "Clean All & Lock V1.0'da varsayılan olarak devre dışıdır (C10/yamalı sistem, doğrulanmamış profil, bölge uyuşmazlığı veya UNKNOWN bootloader durumunda kilit açılmaz)."
-            failedGates.isNotEmpty() -> "Güvenlik kapısı geçilmedi (#${failedGates.first().index}: ${failedGates.first().title})."
+            steps.any { it.command.contains("lock", ignoreCase = true) } ->
+                "Güvenlik engeli: ROM betiği bootloader kilitleme komutu içeriyor; MiGoat içinde kilit komutu tamamen kaldırılmıştır."
+            blockedGate != null ->
+                "Güvenlik kapısı geçilmedi (#${blockedGate.index}: ${blockedGate.title} — ${blockedGate.status.name})."
             else -> null
         }
 
         val risks = buildList {
-            if (option.wipesUserData) add("Tüm kullanıcı verileri, uygulamalar ve fotoğraflar kalıcı olarak silinir.")
-            if (option.locksBootloader) add("Yanlış bölge, C10 veya yamalı bölümde bootloader kilitleme cihazı açılmaz hâle getirebilir.")
-            if (targetDevice.antiRollbackVersion == "UNKNOWN") add("Anti-rollback bilgisi okunamadı (UNKNOWN); eski ROM yazmak kritik risk taşır.")
-            add("V1.0 tam ROM flash motoru henüz fiziksel Xiaomi donanımında doğrulanmamıştır.")
+            if (option.wipesUserData) {
+                add("Tüm kullanıcı verileri, uygulamalar ve fotoğraflar kalıcı olarak silinir.")
+            } else {
+                add("Veriyi Koru seçeneği her cihazda veya sürüm geçişinde verileri garanti olarak korumayabilir; yedek alın.")
+            }
+            if (targetDevice.antiRollbackVersion.equals("UNKNOWN", ignoreCase = true)) {
+                add("Anti-rollback bilgisi okunamadı (UNKNOWN); eski ROM yazmak kritik risk taşır.")
+            }
+            if (targetDevice.targetBatteryPercent == null) {
+                add("Hedef cihaz pili Fastboot modunda ölçülemedi; cihazı yeterli şarja takın.")
+            }
+            add("DONANIMDA DOĞRULANMADI: fiziksel Xiaomi donanım testi henüz tamamlanmadı.")
         }
 
         return FlashPlan(
@@ -51,7 +60,7 @@ object FlashPlanner {
             affectedPartitions = partitions,
             wipesData = option.wipesUserData,
             knownRisks = risks,
-            isAllowedToExecute = blockReason == null,
+            isAllowedToExecute = blockReason == null && FlashSafetyEngine.canExecute(gates),
             blockReason = blockReason
         )
     }

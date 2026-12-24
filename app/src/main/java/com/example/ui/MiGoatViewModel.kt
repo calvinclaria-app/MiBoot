@@ -44,6 +44,7 @@ import com.example.fastboot.FastbootCommandPolicy
 import com.example.fastboot.FastbootProtocol
 import com.example.flash.FlashPlanner
 import com.example.flash.FlashSafetyEngine
+import com.example.flash.FlashSessionState
 import com.example.health.RomHealthChecker
 import com.example.usb.UsbBulkTransport
 import com.example.usb.UsbPermissionHandler
@@ -65,6 +66,11 @@ data class MiGoatUiState(
     val lastError: StructuredError? = null,
     val healthChecks: List<HealthCheckItem> = emptyList(),
     val batteryPercent: Int = -1,
+    val hostIsCharging: Boolean = false,
+    val hostBatteryTempC: Float? = null,
+    val hostBatteryVoltageMv: Int? = null,
+    val lastUsbScanTimeMillis: Long? = null,
+    val lastUsbErrorCode: String? = null,
     val freeStorageBytes: Long = -1L,
     val romManifest: RomManifest? = null,
     val romHealthReport: RomHealthReport? = null,
@@ -91,7 +97,9 @@ data class MiGoatUiState(
     val isRunningServiceSuite: Boolean = false,
     val vaultEntries: List<VaultEntryMeta> = emptyList(),
     val vaultHasKey: Boolean = false,
-    val lastVaultMessage: String? = null
+    val lastVaultMessage: String? = null,
+    val flashSession: FlashSessionState = FlashSessionState(),
+    val flashCancelRequested: Boolean = false
 )
 
 class MiGoatViewModel(application: Application) : AndroidViewModel(application) {
@@ -218,6 +226,11 @@ class MiGoatViewModel(application: Application) : AndroidViewModel(application) 
                 targetDevice = nextTarget,
                 healthChecks = snapshot.checks,
                 batteryPercent = snapshot.batteryPercent,
+                hostIsCharging = snapshot.isCharging,
+                hostBatteryTempC = snapshot.batteryTemperatureC,
+                hostBatteryVoltageMv = snapshot.batteryVoltageMv,
+                lastUsbScanTimeMillis = usbHostManager.lastScanTimeMillis.value,
+                lastUsbErrorCode = usbHostManager.lastErrorCode.value,
                 freeStorageBytes = snapshot.freeStorageBytes
             )
         }
@@ -255,6 +268,11 @@ class MiGoatViewModel(application: Application) : AndroidViewModel(application) 
                 targetDevice = nextTarget,
                 healthChecks = snapshot.checks,
                 batteryPercent = snapshot.batteryPercent,
+                hostIsCharging = snapshot.isCharging,
+                hostBatteryTempC = snapshot.batteryTemperatureC,
+                hostBatteryVoltageMv = snapshot.batteryVoltageMv,
+                lastUsbScanTimeMillis = usbHostManager.lastScanTimeMillis.value,
+                lastUsbErrorCode = usbHostManager.lastErrorCode.value,
                 freeStorageBytes = snapshot.freeStorageBytes,
                 adbSnapshot = nextAdbSnapshot,
                 adbPackages = nextAdbPackages
@@ -422,11 +440,20 @@ class MiGoatViewModel(application: Application) : AndroidViewModel(application) 
         recomputeSafetyAndPlan()
     }
 
+    fun requestFlashCancel() {
+        _uiState.update { it.copy(flashCancelRequested = true) }
+        logger.warn("Flash", "Güvenli komut sınırında iptal isteği alındı.")
+    }
+
     private fun recomputeSafetyAndPlan() {
         val state = _uiState.value
-        val hasPerm = state.attachedDevices.any {
-            it.hasPermission && (it.detectedMode == ProtocolMode.FASTBOOT_BOOTLOADER || it.detectedMode == ProtocolMode.FASTBOOTD)
+        val fastbootDev = state.attachedDevices.firstOrNull {
+            it.detectedMode == ProtocolMode.FASTBOOT_BOOTLOADER || it.detectedMode == ProtocolMode.FASTBOOTD
         }
+        val hasPerm = fastbootDev?.hasPermission == true
+        val interfaceReady = fastbootDev != null &&
+            fastbootDev.hasPermission &&
+            fastbootDev.interfaces.any { it.hasBulkIn && it.hasBulkOut }
         val gates = FlashSafetyEngine.evaluateGates(
             hasUsbPermission = hasPerm,
             targetDevice = state.targetDevice,
@@ -436,8 +463,13 @@ class MiGoatViewModel(application: Application) : AndroidViewModel(application) 
             freeStorageBytes = state.freeStorageBytes,
             userConfirmedDataWipe = state.userConfirmedDataWipe,
             finalUserApproved = state.finalUserApproved,
-            hasVerifiedDeviceProfile = false, // V1.0 honesty: reference profile is unverified
-            softwareBuildHint = state.referenceProfile.reportedSoftwareExample
+            hasVerifiedDeviceProfile = false, // Honesty: reference profile is unverified
+            isUsbHostSupported = state.isUsbHostSupported,
+            isUsbDeviceAttached = state.attachedDevices.isNotEmpty(),
+            isUsbInterfaceReady = interfaceReady,
+            targetRegionHint = state.referenceProfile.reportedRegionCode,
+            isFlashEngineAvailableAndTested = true,
+            isHardwareProfileVerifiedOnDevice = false
         )
         val plan = FlashPlanner.buildPlan(
             option = state.selectedFlashOption,

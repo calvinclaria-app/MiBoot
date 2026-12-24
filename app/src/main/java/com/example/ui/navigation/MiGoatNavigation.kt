@@ -10,12 +10,14 @@ import androidx.compose.ui.Modifier
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import com.example.core.model.ProtocolMode
 import com.example.ui.MiGoatViewModel
 import com.example.ui.apphealth.AppHealthScreen
 import com.example.ui.bootloader.BootloaderScreen
 import com.example.ui.dashboard.DashboardScreen
 import com.example.ui.fastbootconsole.FastbootConsoleScreen
 import com.example.ui.history.HistoryScreen
+import com.example.ui.miflash.FlashExecutionScreen
 import com.example.ui.miflash.MiFlashScreen
 import com.example.ui.onboarding.OnboardingScreen
 import com.example.ui.problems.ProblemsScreen
@@ -29,6 +31,7 @@ sealed class MiGoatRoute(val route: String) {
     data object Dashboard : MiGoatRoute("dashboard")
     data object Root : MiGoatRoute("root")
     data object MiFlash : MiGoatRoute("miflash")
+    data object FlashExecution : MiGoatRoute("flash_execution")
     data object AppHealth : MiGoatRoute("apphealth")
     data object RomHealth : MiGoatRoute("romhealth")
     data object Problems : MiGoatRoute("problems")
@@ -98,7 +101,23 @@ fun MiGoatApp(viewModel: MiGoatViewModel) {
                 onSelectOption = { viewModel.selectFlashOption(it) },
                 onDataWipeConfirmed = { viewModel.setDataWipeConfirmed(it) },
                 onFinalApproved = { viewModel.setFinalUserApproved(it) },
-                onOpenSettingsAction = { viewModel.openSystemSettings(it) }
+                onOpenSettingsAction = { viewModel.openSystemSettings(it) },
+                onOpenFlashExecution = { navController.navigate(MiGoatRoute.FlashExecution.route) }
+            )
+        }
+        composable(MiGoatRoute.FlashExecution.route) {
+            val fastbootDev = uiState.attachedDevices.firstOrNull {
+                it.detectedMode == ProtocolMode.FASTBOOT_BOOTLOADER || it.detectedMode == ProtocolMode.FASTBOOTD
+            }
+            FlashExecutionScreen(
+                session = uiState.flashSession,
+                hostBatteryPercent = uiState.batteryPercent,
+                hostCharging = uiState.hostIsCharging,
+                targetBatteryPercent = uiState.targetDevice.targetBatteryPercent,
+                usbPermissionGranted = fastbootDev?.hasPermission == true,
+                usbConnected = fastbootDev != null,
+                onRequestCancel = { viewModel.requestFlashCancel() },
+                onBack = { navController.popBackStack() }
             )
         }
         composable(MiGoatRoute.Root.route) {

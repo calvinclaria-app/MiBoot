@@ -18,6 +18,11 @@ data class AdbDeviceSnapshot(
     val androidVersion: String = "UNKNOWN",
     val sdkLevel: String = "UNKNOWN",
     val buildFingerprint: String = "UNKNOWN",
+    val vendorDevice: String = "UNKNOWN",
+    val incrementalVersion: String = "UNKNOWN",
+    val slotSuffix: String = "UNKNOWN",
+    val targetBatteryPercent: Int? = null,
+    val targetBatteryStatus: String = "UNKNOWN",
     val errorMessage: String? = null,
     val simulated: Boolean = false
 )
@@ -142,6 +147,12 @@ class AdbClient(
             val res = executeAllowedShell("getprop $name")
             return if (res.succeeded && res.output.isNotBlank()) res.output.trim() else "UNKNOWN"
         }
+        val batteryRes = executeAllowedShell("dumpsys battery")
+        val (batteryLevel, batteryStatus) = if (batteryRes.succeeded) {
+            parseDumpsysBattery(batteryRes.output)
+        } else {
+            null to "UNKNOWN"
+        }
         return AdbDeviceSnapshot(
             state = AdbConnectionState.READY,
             banner = baseBanner,
@@ -149,7 +160,12 @@ class AdbClient(
             deviceCodename = prop("ro.product.device"),
             androidVersion = prop("ro.build.version.release"),
             sdkLevel = prop("ro.build.version.sdk"),
-            buildFingerprint = prop("ro.build.fingerprint")
+            buildFingerprint = prop("ro.build.fingerprint"),
+            vendorDevice = prop("ro.product.vendor.device"),
+            incrementalVersion = prop("ro.build.version.incremental"),
+            slotSuffix = prop("ro.boot.slot_suffix"),
+            targetBatteryPercent = batteryLevel,
+            targetBatteryStatus = batteryStatus
         )
     }
 
@@ -210,6 +226,27 @@ class AdbClient(
                 .filter { it.isNotEmpty() }
                 .map { AdbInstalledPackage(packageName = it, isSystemApp = isSystem) }
                 .toList()
+        }
+
+        fun parseDumpsysBattery(rawOutput: String): Pair<Int?, String> {
+            var level: Int? = null
+            var statusCode: Int? = null
+            rawOutput.lineSequence().forEach { line ->
+                val trimmed = line.trim()
+                if (trimmed.startsWith("level:")) {
+                    level = trimmed.substringAfter("level:").trim().toIntOrNull()?.takeIf { it in 0..100 }
+                } else if (trimmed.startsWith("status:")) {
+                    statusCode = trimmed.substringAfter("status:").trim().toIntOrNull()
+                }
+            }
+            val statusLabel = when (statusCode) {
+                2 -> "Şarj Oluyor"
+                3 -> "Deşarj Oluyor"
+                4 -> "Şarj Olmuyor"
+                5 -> "Dolu"
+                else -> "UNKNOWN"
+            }
+            return level to statusLabel
         }
     }
 }

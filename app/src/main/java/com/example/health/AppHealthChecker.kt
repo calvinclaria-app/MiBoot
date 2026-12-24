@@ -24,7 +24,9 @@ class AppHealthChecker(private val context: Context) {
         val isCharging: Boolean,
         val isPowerSaveEnabled: Boolean,
         val freeStorageBytes: Long,
-        val checks: List<HealthCheckItem>
+        val checks: List<HealthCheckItem>,
+        val batteryTemperatureC: Float? = null,
+        val batteryVoltageMv: Int? = null
     )
 
     fun evaluateHost(
@@ -38,6 +40,10 @@ class AppHealthChecker(private val context: Context) {
         val batteryPct = if (level >= 0 && scale > 0) (level * 100) / scale else -1
         val plugged = batteryIntent?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0
         val isCharging = plugged != 0
+        val rawTemp = batteryIntent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, -1) ?: -1
+        val batteryTempC = if (rawTemp > 0) rawTemp / 10f else null
+        val rawVoltage = batteryIntent?.getIntExtra(BatteryManager.EXTRA_VOLTAGE, -1) ?: -1
+        val batteryVoltageMv = if (rawVoltage > 0) rawVoltage else null
 
         val powerManager = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
         val isPowerSave = powerManager?.isPowerSaveMode ?: false
@@ -113,7 +119,11 @@ class AppHealthChecker(private val context: Context) {
                 id = "battery",
                 title = "Host Pil Seviyesi",
                 value = if (batteryPct >= 0) "%$batteryPct${if (isCharging) " (Şarjda)" else ""}" else "UNKNOWN",
-                detail = "Uzun süren ROM doğrulama ve OTG güç beslemesi için en az %40 pil önerilir.",
+                detail = buildString {
+                    append("Uzun süren ROM doğrulama ve OTG güç beslemesi için en az %40 pil önerilir.")
+                    if (batteryTempC != null) append(" Sıcaklık: %.1f °C.".format(batteryTempC))
+                    if (batteryVoltageMv != null) append(" Voltaj: $batteryVoltageMv mV.")
+                },
                 status = when {
                     batteryPct < 0 -> CheckStatus.UNKNOWN
                     batteryPct >= 40 -> CheckStatus.PASS
@@ -156,7 +166,9 @@ class AppHealthChecker(private val context: Context) {
             isCharging = isCharging,
             isPowerSaveEnabled = isPowerSave,
             freeStorageBytes = freeBytes,
-            checks = checks
+            checks = checks,
+            batteryTemperatureC = batteryTempC,
+            batteryVoltageMv = batteryVoltageMv
         )
     }
 

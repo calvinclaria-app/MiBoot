@@ -59,6 +59,16 @@ class HardwareDiagnosticsHelper(private val context: Context) {
                 summary = "Yerel raporlama ve hassas veri redaksiyon motoru çevrimdışı kullanıma hazır.",
                 recommendedAction = "Raporları dışa aktarmadan önce redaksiyon özetini kontrol edin."
             )
+            ServiceCategoryId.AI_DIAGNOSTIC -> ServiceTestResult(
+                id = "ai_diagnostic_local",
+                category = category,
+                title = "AI Destekli Teşhis (Yerel Kural Tabanlı)",
+                status = ServiceTestStatus.WARNING,
+                durationMs = 0L,
+                evidenceSource = "LocalDiagnosticAssistant (Uzak LLM yapılandırılmadı)",
+                summary = "13 belirti ve 16 MiFlash hata kodu için çevrimdışı kural tabanlı analiz hazır; uzak AI API anahtarı gömülü değildir.",
+                recommendedAction = "AI önerileri güvenlik kapılarını değiştiremez; fiziksel servis kontrollerini uygulayın."
+            )
         }
         return result.copy(durationMs = (System.currentTimeMillis() - start).coerceAtLeast(1L))
     }

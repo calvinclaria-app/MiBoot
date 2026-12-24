@@ -86,6 +86,9 @@ import com.example.ui.theme.StatusSlateBg
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 private data class MenuCategoryItem(
     val route: MiGoatRoute,
@@ -131,7 +134,7 @@ fun DashboardScreen(
         MenuCategoryItem(
             route = MiGoatRoute.MiFlash,
             title = stringResource(R.string.cat_miflash),
-            subtitle = "Sağlık, ROM, 10 güvenlik kapısı ve plan",
+            subtitle = "ROM bulucu, 23 güvenlik kapısı ve canlı ekran",
             icon = Icons.Default.FlashOn,
             accent = CrimsonBright,
             accentBg = CrimsonContainer,
@@ -186,7 +189,7 @@ fun DashboardScreen(
         MenuCategoryItem(
             route = MiGoatRoute.Services,
             title = stringResource(R.string.cat_services),
-            subtitle = "12 donanım testi, ADB ve Wi-Fi ADB",
+            subtitle = "13 modül: testler, AI teşhis, ADB",
             icon = Icons.Default.MiscellaneousServices,
             accent = StatusGreen,
             accentBg = StatusGreenBg,
@@ -366,6 +369,19 @@ fun DashboardScreen(
                             Spacer(modifier = Modifier.height(2.dp))
                             KeyValueRow("Bağlı USB sayısı", "${uiState.attachedDevices.size}")
                             KeyValueRow(
+                                "Son USB Tarama",
+                                uiState.lastUsbScanTimeMillis?.let {
+                                    SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(it))
+                                } ?: "Henüz taranmadı",
+                                monospaceValue = true
+                            )
+                            KeyValueRow(
+                                "Son USB Hata Kodu",
+                                uiState.lastUsbErrorCode ?: "Yok",
+                                monospaceValue = true,
+                                valueColor = if (uiState.lastUsbErrorCode != null) StatusRed else TextSecondary
+                            )
+                            KeyValueRow(
                                 "Product / Codename",
                                 uiState.targetDevice.product,
                                 monospaceValue = true,
@@ -377,9 +393,20 @@ fun DashboardScreen(
                                 monospaceValue = true
                             )
                             if (primaryDevice != null) {
+                                val hasBulkIn = primaryDevice.interfaces.any { it.hasBulkIn }
+                                val hasBulkOut = primaryDevice.interfaces.any { it.hasBulkOut }
+                                val connDurationSec = primaryDevice.connectedSinceMillis?.let {
+                                    ((System.currentTimeMillis() - it) / 1000L).coerceAtLeast(0L)
+                                }
+                                KeyValueRow("USB Üretici", primaryDevice.manufacturerName)
                                 KeyValueRow(
                                     "VID : PID",
                                     "${primaryDevice.vendorHex}:${primaryDevice.productHex}",
+                                    monospaceValue = true
+                                )
+                                KeyValueRow(
+                                    "Arayüz / Bulk",
+                                    "${primaryDevice.interfaces.size} • IN:${if (hasBulkIn) "Var" else "Yok"} OUT:${if (hasBulkOut) "Var" else "Yok"}",
                                     monospaceValue = true
                                 )
                                 KeyValueRow(
@@ -387,7 +414,29 @@ fun DashboardScreen(
                                     if (primaryDevice.hasPermission) "Onaylandı" else "İzin gerekli",
                                     valueColor = if (primaryDevice.hasPermission) StatusGreen else StatusAmber
                                 )
+                                KeyValueRow(
+                                    "Bağlantı Süresi",
+                                    connDurationSec?.let { "${it} sn" } ?: "Bilinmiyor",
+                                    monospaceValue = true
+                                )
                             }
+                            Spacer(modifier = Modifier.height(4.dp))
+                            KeyValueRow(
+                                "Host Pil",
+                                buildString {
+                                    append(if (uiState.batteryPercent >= 0) "%${uiState.batteryPercent}" else "UNKNOWN")
+                                    if (uiState.hostIsCharging) append(" (Şarjda)")
+                                    uiState.hostBatteryTempC?.let { append(" • %.1f°C".format(it)) }
+                                    uiState.hostBatteryVoltageMv?.let { append(" • ${it}mV") }
+                                },
+                                monospaceValue = true
+                            )
+                            KeyValueRow(
+                                "Hedef Pil",
+                                uiState.targetDevice.targetBatteryPercent?.let { "%$it" }
+                                    ?: "Fastboot modunda ölçülemedi",
+                                valueColor = StatusAmber
+                            )
 
                             Row(
                                 modifier = Modifier

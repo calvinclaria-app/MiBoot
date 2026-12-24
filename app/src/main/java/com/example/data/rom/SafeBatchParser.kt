@@ -103,7 +103,7 @@ object SafeBatchParser {
                         imageFileName = null,
                         recognized = true,
                         destructive = true,
-                        note = "Bootloader kilitleme komutu — V1.0'da engelli"
+                        note = "Bootloader kilitleme komutu — MiGoat tarafından tamamen yasaklı/engelli"
                     )
                 )
                 return@forEach

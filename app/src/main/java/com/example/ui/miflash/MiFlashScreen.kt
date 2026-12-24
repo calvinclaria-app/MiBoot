@@ -19,7 +19,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.Button
@@ -35,6 +34,15 @@ import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.filled.Psychology
+import androidx.compose.material.icons.filled.Terminal
+import androidx.compose.material3.FilterChip
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -43,6 +51,8 @@ import com.example.core.model.CheckStatus
 import com.example.core.model.FlashOption
 import com.example.core.model.ProtocolMode
 import com.example.data.rom.RomArchiveInspector
+import com.example.diagnostics.LocalDiagnosticAssistant
+import com.example.diagnostics.MiFlashErrorCode
 import com.example.ui.MiGoatUiState
 import com.example.ui.components.AdaptiveContentContainer
 import com.example.ui.components.KeyValueRow
@@ -52,6 +62,7 @@ import com.example.ui.components.ServiceCard
 import com.example.ui.components.StatusIcon
 import com.example.ui.components.StatusPill
 import com.example.ui.components.StructuredErrorCard
+import com.example.ui.services.AiDiagnosticResultCard
 import com.example.ui.theme.CardBorder
 import com.example.ui.theme.CardElevated
 import com.example.ui.theme.CrimsonAccent
@@ -79,8 +90,11 @@ fun MiFlashScreen(
     onSelectOption: (FlashOption) -> Unit,
     onDataWipeConfirmed: (Boolean) -> Unit,
     onFinalApproved: (Boolean) -> Unit,
-    onOpenSettingsAction: (String) -> Unit
+    onOpenSettingsAction: (String) -> Unit,
+    onOpenFlashExecution: () -> Unit
 ) {
+    val localAssistant = remember { LocalDiagnosticAssistant() }
+    var selectedErrorCode by remember { mutableStateOf<MiFlashErrorCode?>(null) }
     val archiveLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) onArchivePicked(uri)
     }
@@ -266,11 +280,23 @@ fun MiFlashScreen(
                         )
                     }
 
-                    // D. Flash options
-                    SectionHeader(title = "D. Flash Seçenekleri")
+                    // ROM Finder (manual web redirection — no fake JSON API)
+                    SectionHeader(
+                        title = "ROM Bulucu (Manuel Web Kaynağı)",
+                        subtitle = "Doğrulanmış donanım codename'i önceliklidir"
+                    )
+                    RomFinderCard(
+                        hardwareProduct = uiState.targetDevice.product,
+                        referenceCodename = uiState.referenceProfile.reportedCodename
+                    )
+
+                    // D. Flash options (no bootloader relocking option)
+                    SectionHeader(
+                        title = "D. Flash Seçenekleri",
+                        subtitle = "Bootloader kilitleme seçeneği güvenlik nedeniyle kaldırılmıştır"
+                    )
                     ServiceCard {
                         FlashOption.entries.forEach { opt ->
-                            val locked = opt == FlashOption.CLEAN_ALL_AND_LOCK
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -279,29 +305,19 @@ fun MiFlashScreen(
                             ) {
                                 RadioButton(
                                     selected = uiState.selectedFlashOption == opt,
-                                    enabled = !locked,
                                     onClick = { onSelectOption(opt) },
                                     colors = RadioButtonDefaults.colors(selectedColor = CrimsonAccent)
                                 )
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Text(
-                                            text = opt.labelTr,
-                                            style = MaterialTheme.typography.titleSmall,
-                                            color = if (locked) TextMuted else TextPrimary
-                                        )
-                                        if (locked) {
-                                            Icon(Icons.Default.Lock, contentDescription = "Kilitli", tint = StatusAmber, modifier = Modifier.size(16.dp))
-                                        }
-                                    }
+                                    Text(
+                                        text = opt.labelTr,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = TextPrimary
+                                    )
                                     Text(
                                         text = when (opt) {
                                             FlashOption.SAVE_USER_DATA -> "Mümkünse kullanıcı verilerini korumaya çalışır; yalnızca uyumlu profillerde önerilir."
-                                            FlashOption.CLEAN_ALL -> "Tüm kullanıcı verilerini siler. Yalnızca doğrulanmış codename, bölge ve 10 güvenlik kapısı geçilirse açılır."
-                                            FlashOption.CLEAN_ALL_AND_LOCK -> "V1.0'da kilitli! Yanlış bölge, yamalı boot/vbmeta veya custom ROM varsa cihaz açılmaz hâle gelebilir."
+                                            FlashOption.CLEAN_ALL -> "Tüm kullanıcı verilerini siler. Yalnızca doğrulanmış codename, bölge ve 23 güvenlik kapısı geçilirse açılır."
                                         },
                                         style = MaterialTheme.typography.bodySmall,
                                         color = TextMuted
@@ -338,10 +354,10 @@ fun MiFlashScreen(
                         }
                     }
 
-                    // Safety Gates (10 mandatory gates)
+                    // Safety Gates (23 strict mandatory gates)
                     SectionHeader(
-                        title = "Güvenlik Motoru — 10 Flash Kapısı",
-                        subtitle = "Herhangi biri başarısızsa Flash düğmesi kapalı kalır"
+                        title = "Güvenlik Motoru — ${uiState.safetyGates.size} Flash Kapısı",
+                        subtitle = "UNKNOWN, WARNING veya FAIL olan tek kapı bile flash'ı engeller"
                     )
                     ServiceCard {
                         uiState.safetyGates.forEach { gate ->
@@ -359,7 +375,55 @@ fun MiFlashScreen(
                         }
                     }
 
-                    // E. Flash execution & honest live tracking note
+                    // AI Sorun Analizi (local deterministic assistant)
+                    SectionHeader(
+                        title = "AI Sorun Analizi (Yerel)",
+                        subtitle = "Hata kodu seçin veya son hatayı inceleyin — kapıları asla atlatmaz"
+                    )
+                    ServiceCard {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(Icons.Default.Psychology, contentDescription = null, tint = StatusAmber)
+                            Text("MiFlash / Fastboot Hata Açıklayıcı", style = MaterialTheme.typography.titleSmall, color = TextPrimary)
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            MiFlashErrorCode.entries.forEach { code ->
+                                FilterChip(
+                                    selected = selectedErrorCode == code,
+                                    onClick = { selectedErrorCode = if (selectedErrorCode == code) null else code },
+                                    label = { Text(code.titleTr, maxLines = 1) },
+                                    modifier = Modifier.testTag("miflash_ai_err_${code.name.lowercase()}")
+                                )
+                            }
+                        }
+                        val activeAiResult = selectedErrorCode?.let {
+                            localAssistant.analyzeMiFlashError(it.code, uiState.lastError?.whatHappened ?: "")
+                        }
+                        if (activeAiResult != null) {
+                            AiDiagnosticResultCard(activeAiResult)
+                        } else if (uiState.lastError != null) {
+                            Text(
+                                text = "Aktif hata için yukarıdan en yakın hata kodunu seçerek yerel teşhis önerilerini görüntüleyin.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = StatusAmber
+                            )
+                        } else {
+                            Text(
+                                text = "Uzak LLM yapılandırılmadı; analiz tamamen yerel kural tabanlı çalışır.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextMuted
+                            )
+                        }
+                    }
+
+                    // E. Flash execution & live dual-terminal entry
                     SectionHeader(title = "E. İşlem Planı ve Flash Başlatma")
                     ServiceCard(
                         containerColor = CardElevated,
@@ -379,9 +443,10 @@ fun MiFlashScreen(
                             }
                         }
                         Spacer(modifier = Modifier.height(4.dp))
+                        val allowed = uiState.flashPlan?.isAllowedToExecute == true
                         Button(
-                            onClick = { },
-                            enabled = uiState.flashPlan?.isAllowedToExecute == true,
+                            onClick = onOpenFlashExecution,
+                            enabled = allowed,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(52.dp)
@@ -395,9 +460,22 @@ fun MiFlashScreen(
                             Icon(Icons.Default.Security, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "Flash Başlat (V1.0'da Güvenlik Kilidi Açık)",
-                                color = if (uiState.flashPlan?.isAllowedToExecute == true) TextPrimary else TextMuted
+                                text = if (allowed) "Flash Başlat" else "Flash Başlat (Tüm 23 Kapı & Donanım Doğrulaması Gerekli)",
+                                color = if (allowed) TextPrimary else TextMuted
                             )
+                        }
+                        OutlinedButton(
+                            onClick = onOpenFlashExecution,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("miflash_open_execution_screen"),
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, CardBorder)
+                        ) {
+                            Icon(Icons.Default.Terminal, contentDescription = null, modifier = Modifier.size(18.dp), tint = TextPrimary)
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Canlı Flash Ekranını İncele (Hazır/Bekliyor)", color = TextPrimary)
                         }
                         StatusPill(
                             label = "Tam ROM flash: Fiziksel cihazda henüz doğrulanmadı",
