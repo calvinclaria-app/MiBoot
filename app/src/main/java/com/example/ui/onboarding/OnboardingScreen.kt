@@ -1,6 +1,7 @@
 package com.example.ui.onboarding
 
-import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -43,16 +44,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.example.R
 import com.example.ui.components.ServiceCard
 import com.example.ui.components.StatusPill
 import com.example.ui.theme.CardBorder
+import com.example.ui.theme.CardElevated
 import com.example.ui.theme.CrimsonAccent
 import com.example.ui.theme.CrimsonBright
 import com.example.ui.theme.CrimsonContainer
@@ -151,7 +155,19 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                 }
             }
 
-            AnimatedContent(targetState = page, label = "onboarding_page") { item ->
+            Crossfade(
+                targetState = page,
+                animationSpec = tween(durationMillis = 180),
+                label = "onboarding_page"
+            ) { item ->
+                val context = LocalContext.current
+                val imageRequest = remember(item.imageRes) {
+                    ImageRequest.Builder(context)
+                        .data(item.imageRes)
+                        .allowHardware(false)
+                        .crossfade(false)
+                        .build()
+                }
                 Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     val previewPainter = if (LocalInspectionMode.current) {
                         painterResource(item.imageRes)
@@ -159,11 +175,12 @@ fun OnboardingScreen(onFinish: () -> Unit) {
 
                     Surface(
                         shape = RoundedCornerShape(22.dp),
+                        color = CardElevated,
                         border = BorderStroke(1.dp, CardBorder),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         AsyncImage(
-                            model = item.imageRes,
+                            model = imageRequest,
                             contentDescription = stringResource(item.imageDescRes),
                             placeholder = previewPainter,
                             error = previewPainter,

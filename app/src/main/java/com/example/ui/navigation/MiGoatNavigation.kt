@@ -18,6 +18,12 @@ import com.example.ui.romhealth.RomHealthScreen
 import com.example.ui.root.RootScreen
 import com.example.ui.settings.SettingsScreen
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
+import com.example.ui.theme.GraphiteBg
+
 sealed class MiGoatRoute(val route: String) {
     data object Dashboard : MiGoatRoute("dashboard")
     data object Root : MiGoatRoute("root")
@@ -39,16 +45,23 @@ fun MiGoatApp(viewModel: MiGoatViewModel) {
     val logs by viewModel.sessionLogs.collectAsState()
     val lastOperation by viewModel.lastOperation.collectAsState()
 
-    if (onboardingDone == null) {
-        return
-    }
-
-    if (onboardingDone == false) {
-        OnboardingScreen(onFinish = { viewModel.completeOnboarding() })
-        return
-    }
-
     val navController = rememberNavController()
+
+    when (onboardingDone) {
+        null -> {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(GraphiteBg)
+            )
+            return
+        }
+        false -> {
+            OnboardingScreen(onFinish = { viewModel.completeOnboarding() })
+            return
+        }
+        true -> Unit
+    }
 
     NavHost(
         navController = navController,
