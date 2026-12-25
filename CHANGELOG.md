@@ -1,5 +1,25 @@
 # Changelog — MiGoat Service Suite
 
+## v1.3.0 (`versionCode = 4` — V4.8 Güncelleme Paketi)
+### CI & Derleme
+- `.github/workflows/monella.yml` içindeki JDK sürümü **17 → 21** (Temurin) olarak güncellendi; Android SDK 36 Robolectric testlerinde görülen `Java 21` gereksinimi (`51667274571`) giderildi. `sourceCompatibility`/`targetCompatibility` değiştirilmedi.
+- Sürüm `v1.3.0` (`versionCode = 4`) olarak güncellendi (`AppConstants.UPDATE_PACK_LABEL = "V4.8"`, `SOURCE_CHECK_DATE = "2026-12-25"`).
+
+### Bootloader Rehberi, NTP Saat Kontrolü & Gizlilik Dostu Hatırlatmalar
+- `BootloaderScreen` **6 temiz bölüme** genişletildi: Cihaz Durumu (7 dürüst durum + ayrı ADB/Fastboot bilgileri), Resmî Başvuru, Çin Saati / Zaman Kontrolü, Başvuru Hatırlatması, Başvuru Durumum (10 manuel durum) ve Xiaomi Resmî Kaynakları.
+- Çoklu sunuculu RFC 4330 SNTP `TimeSyncService` (`pool.ntp.org`, `time.google.com`, `time.cloudflare.com`), MAD aykırı değer elemesi, sapma (jitter) ve `elapsedRealtime` tabanlı monotonik geri sayım eklendi (`Asia/Shanghai` UTC+8 desteği, API 24+ yerel `TimeZone`).
+- `UnlockReminderScheduler`, `UnlockReminderReceiver` ve `UnlockReminderBootReceiver` eklendi: `AlarmManager` kesin alarm izni kontrolü ve `setAndAllowWhileIdle` geri dönüşü, `POST_NOTIFICATIONS` (API 33+ çalışma zamanı izni), `RECEIVE_BOOT_COMPLETED` yeniden planlaması ve sıfır kişisel veri içeren yerel bildirim.
+- `BootloaderTrackerStore` (`BootloaderRecordCodec`) mevcut Android Keystore AES-256-GCM kasasına bağlandı (`EncryptedTechnicianVault.deleteReport` eklendi). Xiaomi şifresi, OTP, çerez, token veya özel API isteği kesinlikle yoktur.
+- `BOOTLOADER_GUIDE.md` oluşturuldu (`lock.py` güvenlik analizi, reddedilen davranışlar ve NTP/hatırlatma dürüstlüğü).
+
+### Karşılama Ekranı (Onboarding)
+- Tüm meta mizah uyarıları (`"mizah içeriğidir"`, `"Mizah kısa tutulur"`, `"Mizah burada biter"`, `"Bu sadece şakadır"`) kaldırıldı.
+- `OnboardingQuotes` ile doğal günlük atölye satırları resmî **23 güvenlik kapısı** uyarısından ayrı bir kartta gösterilir; düğme etiketleri `Devam`, `Atla`, `Başla` olarak sadeleştirildi.
+
+### Notlar
+- Yeni Maven bağımlılığı eklenmemiştir.
+- Fiziksel USB / Fastboot / ADB / NTP / bildirim testleri `DONANIMDA DOĞRULANMADI` durumundadır.
+
 ## v1.2.0 (`versionCode = 3` — V3.2 Güncelleme Paketi)
 ### CI & Derleme
 - `.github/workflows/build.yml` kaldırıldı ve `.github/workflows/monella.yml` ile değiştirildi.

@@ -28,6 +28,10 @@
     <!-- Runtime dangerous permissions requested ONLY when technician starts Camera or Microphone test -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Requested only when user schedules a local Bootloader reminder on Android 13+ -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Restores user-created local reminders after device reboot -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <!-- Targeted package visibility instead of broad QUERY_ALL_PACKAGES -->
     <queries>
@@ -61,6 +65,17 @@
                 android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED"
                 android:resource="@xml/device_filter" />
         </activity>
+
+        <receiver
+            android:name=".bootloader.UnlockReminderReceiver"
+            android:exported="false" />
+        <receiver
+            android:name=".bootloader.UnlockReminderBootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
     </application>
 
 </manifest>

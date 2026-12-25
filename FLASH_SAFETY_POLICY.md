@@ -7,6 +7,7 @@ Bu belge, `FlashSafetyEngine` ve `FlashExecutionEngine` tarafından zorunlu tutu
 - Bootloader yeniden kilitleme seçeneği MiGoat V3.2 itibarıyla tamamen kaldırılmıştır.
 - AI teşhis çıktıları hiçbir güvenlik kapısını değiştiremez, yumuşatamaz veya atlatamaz.
 - Host cihaz pili veya `Build.MODEL` bilgisi hiçbir zaman hedef cihaz verisi yerine kullanılmaz.
+- **V4.8 Bootloader Takibi Bağımsızlığı:** Yerel NTP senkronizasyonu, başvuru hatırlatıcısı ve manuel `BootloaderApplicationStatus` seçimi (`İzin verildi` dahil) 23 güvenlik kapısından tamamen bağımsızdır ve flash izni veremez.
 
 ## 23 Zorunlu Flash Kapısı
 1. Host Android USB Host desteği (`FEATURE_USB_HOST`).

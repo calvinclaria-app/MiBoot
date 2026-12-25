@@ -66,8 +66,10 @@ import com.example.ui.theme.StatusAmberBg
 import com.example.ui.theme.StatusGreen
 import com.example.ui.theme.StatusGreenBg
 import com.example.ui.theme.TextMuted
+import com.example.bootloader.OnboardingQuotes
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
+import java.util.Calendar
 
 private data class OnboardingPageData(
     val stepLabel: String,
@@ -75,6 +77,7 @@ private data class OnboardingPageData(
     val bodyRes: Int,
     val imageRes: Int,
     val imageDescRes: Int,
+    val quoteText: String,
     val highlightTitle: String,
     val highlightBody: String,
     val highlightIsWarning: Boolean
@@ -83,7 +86,8 @@ private data class OnboardingPageData(
 @Composable
 fun OnboardingScreen(onFinish: () -> Unit) {
     var currentStep by remember { mutableIntStateOf(0) }
-    val pages = remember {
+    val dayOfYear = remember { Calendar.getInstance().get(Calendar.DAY_OF_YEAR) }
+    val pages = remember(dayOfYear) {
         listOf(
             OnboardingPageData(
                 stepLabel = "ADIM 1 / 3",
@@ -91,8 +95,9 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                 bodyRes = R.string.onboarding_body_1,
                 imageRes = R.drawable.img_goat_hero,
                 imageDescRes = R.string.cd_goat_hero,
-                highlightTitle = "Güvenlik Mizahı Aşar",
-                highlightBody = "Mizah kısa tutulur. Cihaza yazma yapan tüm işlemlerde 10 güvenlik kapısı ve kullanıcı onayı her zaman önce gelir.",
+                quoteText = OnboardingQuotes.quoteForDay(dayOfYear),
+                highlightTitle = "Güvenlik ve Veri Uyarısı",
+                highlightBody = "Cihaza yazma yapan tüm işlemlerde 23 güvenlik kapısı ve kullanıcı onayı zorunludur. Bootloader kilidini açmak tüm kullanıcı verilerini siler.",
                 highlightIsWarning = true
             ),
             OnboardingPageData(
@@ -101,8 +106,9 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                 bodyRes = R.string.onboarding_body_2,
                 imageRes = R.drawable.img_service_bench,
                 imageDescRes = R.string.cd_service_bench,
+                quoteText = OnboardingQuotes.quoteForDay(dayOfYear + 2),
                 highlightTitle = "Resmî Olmayan Yetki Taklidi Yok",
-                highlightBody = "MiGoat kilitli bootloader güvenliğini atlatmaz, EDL taklidi yapmaz ve Xiaomi hesap bilgilerinizi asla istemez.",
+                highlightBody = "MiGoat kilitli bootloader güvenliğini atlatmaz, özel sunucu API'si çağırmaz ve Xiaomi hesap parolanızı veya token bilginizi asla istemez.",
                 highlightIsWarning = false
             ),
             OnboardingPageData(
@@ -111,8 +117,9 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                 bodyRes = R.string.onboarding_body_3,
                 imageRes = R.drawable.img_otg_diagram,
                 imageDescRes = R.string.cd_otg_diagram,
+                quoteText = OnboardingQuotes.quoteForDay(dayOfYear + 4),
                 highlightTitle = "Fastboot ≠ ADB • Yedekleme Şart",
-                highlightBody = "Fastboot modunda USB hata ayıklama gerekmez. İzinler yalnızca ihtiyaç anında istenir; işlem öncesi yedeğinizi alın.",
+                highlightBody = "Fastboot modunda USB hata ayıklama gerekmez. İzinler yalnızca ihtiyaç anında istenir; ROM veya bootloader işlemi öncesinde verilerinizi yedekleyin.",
                 highlightIsWarning = true
             )
         )
@@ -202,6 +209,22 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                         style = MaterialTheme.typography.bodyLarge,
                         color = TextSecondary
                     )
+
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = CardElevated,
+                        border = BorderStroke(1.dp, CardBorder),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("onboarding_quote_card")
+                    ) {
+                        Text(
+                            text = "“${item.quoteText}”",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = TextPrimary,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                        )
+                    }
 
                     ServiceCard(
                         containerColor = if (item.highlightIsWarning) StatusAmberBg else StatusGreenBg,

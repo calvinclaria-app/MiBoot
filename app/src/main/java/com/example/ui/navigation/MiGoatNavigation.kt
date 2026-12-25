@@ -156,7 +156,11 @@ fun MiGoatApp(viewModel: MiGoatViewModel) {
             BootloaderScreen(
                 uiState = uiState,
                 onBack = { navController.popBackStack() },
-                onQueryDevice = { viewModel.queryConnectedFastbootDevice() }
+                onQueryDevice = { viewModel.queryConnectedFastbootDevice() },
+                onSyncNtp = { viewModel.syncNtpTime() },
+                onSaveStatus = { status, note -> viewModel.saveBootloaderStatus(status, note) },
+                onSaveReminder = { reminder -> viewModel.saveUnlockReminder(reminder) },
+                onDeleteReminder = { viewModel.deleteUnlockReminder() }
             )
         }
         composable(MiGoatRoute.Console.route) {

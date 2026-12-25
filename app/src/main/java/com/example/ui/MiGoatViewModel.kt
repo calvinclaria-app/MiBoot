@@ -15,6 +15,14 @@ import com.example.adb.AdbKeyManager
 import com.example.adb.AdbStatusReport
 import com.example.adb.AdbUsbTransport
 import com.example.BuildConfig
+import com.example.bootloader.BootloaderApplicationStatus
+import com.example.bootloader.BootloaderTrackerRecord
+import com.example.bootloader.BootloaderTrackerStore
+import com.example.bootloader.ReminderScheduleResult
+import com.example.bootloader.TimeSyncService
+import com.example.bootloader.TimeSyncState
+import com.example.bootloader.UnlockReminder
+import com.example.bootloader.UnlockReminderScheduler
 import com.example.core.AppConstants
 import com.example.core.AppContainer
 import com.example.core.model.ConsoleEntry
@@ -99,7 +107,10 @@ data class MiGoatUiState(
     val vaultHasKey: Boolean = false,
     val lastVaultMessage: String? = null,
     val flashSession: FlashSessionState = FlashSessionState(),
-    val flashCancelRequested: Boolean = false
+    val flashCancelRequested: Boolean = false,
+    val timeSyncState: TimeSyncState = TimeSyncState(),
+    val bootloaderRecord: BootloaderTrackerRecord = BootloaderTrackerRecord(),
+    val reminderScheduleMessage: String? = null
 )
 
 class MiGoatViewModel(application: Application) : AndroidViewModel(application) {
@@ -109,6 +120,11 @@ class MiGoatViewModel(application: Application) : AndroidViewModel(application) 
     private val logger = container.logger
     private val preferences = container.preferences
     private val technicianVault = container.technicianVault
+    private val bootloaderTrackerStore = BootloaderTrackerStore(technicianVault)
+    private val timeSyncService = TimeSyncService(
+        elapsedRealtimeMs = { android.os.SystemClock.elapsedRealtime() }
+    )
+    private val reminderScheduler = UnlockReminderScheduler(application)
     private val diagnosticsHelper = HardwareDiagnosticsHelper(application)
     private val adbKeyManager = AdbKeyManager()
 
@@ -163,6 +179,7 @@ class MiGoatViewModel(application: Application) : AndroidViewModel(application) 
         val initialFindings = container.diagnosticEngine.analyzeQuery("3.0.305.0.WOFMIXM.C10")
         _uiState.update { it.copy(diagnosticFindings = initialFindings) }
         logger.info("MiGoat", "${AppConstants.APP_DISPLAY_NAME} v${BuildConfig.VERSION_NAME} başlatıldı — gerçek USB Host ve ADB/Fastboot katmanları aktif (donanımda doğrulanmadı).")
+        refreshBootloaderTracker()
         refreshVaultState()
         refreshAll()
     }
@@ -861,6 +878,102 @@ class MiGoatViewModel(application: Application) : AndroidViewModel(application) 
                     logger.error("Kasa", safeMsg)
                     _uiState.update { it.copy(lastVaultMessage = "Temizleme hatası: $safeMsg") }
                 }
+        }
+    }
+
+    // ---- V4.8 Bootloader Official Tracker, NTP Sync & Local Reminder ----
+
+    private fun refreshBootloaderTracker() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val loaded = bootloaderTrackerStore.load()
+            _uiState.update { it.copy(bootloaderRecord = loaded) }
+        }
+    }
+
+    fun syncNtpTime() {
+        if (_uiState.value.timeSyncState.isSyncing) return
+        viewModelScope.launch(Dispatchers.IO) {
+            _uiState.update { it.copy(timeSyncState = it.timeSyncState.copy(isSyncing = true)) }
+            val result = timeSyncService.sync()
+            logger.info(
+                "Zaman/NTP",
+                "Güven=${result.confidence.labelTr}, kaynak=${result.acceptedSamples.size}, offset=${result.offsetMs} ms, sapma=${result.jitterMs} ms"
+            )
+            _uiState.update { it.copy(timeSyncState = result) }
+        }
+    }
+
+    fun saveBootloaderStatus(status: BootloaderApplicationStatus, statusNote: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val updated = _uiState.value.bootloaderRecord.copy(
+                status = status,
+                statusNote = SensitiveDataRedactor.redact(statusNote.trim()).take(300),
+                updatedAtMillis = System.currentTimeMillis()
+            )
+            bootloaderTrackerStore.save(updated)
+                .onSuccess {
+                    logger.info("Bootloader", "Manuel başvuru durumu şifreli olarak kaydedildi: ${status.labelTr}")
+                    _uiState.update {
+                        it.copy(
+                            bootloaderRecord = updated,
+                            statusBannerMessage = "Başvuru durumu yerel ve şifreli olarak kaydedildi."
+                        )
+                    }
+                    refreshVaultState()
+                }
+                .onFailure { err ->
+                    logger.error("Bootloader", "Durum kaydedilemedi: ${SensitiveDataRedactor.redact(err.message ?: "hata")}")
+                }
+        }
+    }
+
+    fun saveUnlockReminder(reminder: UnlockReminder) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val safeReminder = reminder.copy(
+                note = SensitiveDataRedactor.redact(reminder.note.trim()).take(160)
+            )
+            val result = reminderScheduler.schedule(safeReminder)
+            when (result) {
+                is ReminderScheduleResult.Rejected -> {
+                    _uiState.update { it.copy(reminderScheduleMessage = result.reason) }
+                }
+                is ReminderScheduleResult.ScheduledExact,
+                is ReminderScheduleResult.ScheduledBestEffort -> {
+                    val msg = when (result) {
+                        is ReminderScheduleResult.ScheduledExact -> result.message
+                        is ReminderScheduleResult.ScheduledBestEffort -> result.message
+                        else -> ""
+                    }
+                    val updated = _uiState.value.bootloaderRecord.copy(
+                        reminder = safeReminder,
+                        updatedAtMillis = System.currentTimeMillis()
+                    )
+                    bootloaderTrackerStore.save(updated)
+                    logger.info("Bootloader", "Yerel hatırlatma planlandı (${safeReminder.zoneId}, ${safeReminder.leadMinutes} dk önce). Otomatik POST yok.")
+                    _uiState.update {
+                        it.copy(bootloaderRecord = updated, reminderScheduleMessage = msg)
+                    }
+                    refreshVaultState()
+                }
+            }
+        }
+    }
+
+    fun deleteUnlockReminder() {
+        viewModelScope.launch(Dispatchers.IO) {
+            reminderScheduler.cancel()
+            val updated = _uiState.value.bootloaderRecord.copy(
+                reminder = null,
+                updatedAtMillis = System.currentTimeMillis()
+            )
+            bootloaderTrackerStore.save(updated)
+            logger.info("Bootloader", "Yerel hatırlatma iptal edildi ve silindi.")
+            _uiState.update {
+                it.copy(
+                    bootloaderRecord = updated,
+                    reminderScheduleMessage = "Hatırlatma iptal edildi ve kayıttan silindi."
+                )
+            }
         }
     }
 

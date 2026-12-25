@@ -141,6 +141,14 @@ class EncryptedTechnicianVault(context: Context) {
             .orEmpty()
     }
 
+    fun deleteReport(id: String): Result<Unit> = runCatching {
+        val safeId = sanitizeId(id)
+        val target = File(vaultDir, "$safeId.enc")
+        if (target.exists()) {
+            target.delete()
+        }
+    }
+
     fun clearVaultAndDeleteKey(): Result<Unit> = runCatching {
         vaultDir.listFiles()?.forEach { file ->
             if (file.isFile) {
